@@ -1,0 +1,316 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#071426">
+<title>Atlas - Personal Assistant</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #071426;
+  color: #eaf4ff;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  min-height: 100vh;
+}
+
+header {
+  text-align: center;
+  padding: 35px 15px 20px;
+  border-bottom: 1px solid #193653;
+}
+
+.orb {
+  width: 82px;
+  height: 82px;
+  margin: 0 auto 15px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #65dfff, #0876b5 55%, #102b54);
+  box-shadow: 0 0 35px #159bdc88;
+}
+
+h1 {
+  font-size: 32px;
+  letter-spacing: 7px;
+  margin: 5px;
+}
+
+.subtitle {
+  color: #82b9d9;
+  font-size: 13px;
+}
+
+#status {
+  color: #69d9ff;
+  font-size: 12px;
+  margin-top: 12px;
+}
+
+main {
+  max-width: 650px;
+  margin: auto;
+  padding: 18px;
+}
+
+#messages {
+  min-height: 48vh;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding-bottom: 15px;
+}
+
+.message {
+  padding: 13px 16px;
+  border-radius: 15px;
+  line-height: 1.5;
+  max-width: 88%;
+  overflow-wrap: anywhere;
+}
+
+.atlas {
+  background: #122b46;
+  align-self: flex-start;
+  border: 1px solid #1d4565;
+}
+
+.user {
+  background: #075b87;
+  align-self: flex-end;
+}
+
+.input-area {
+  display: flex;
+  gap: 8px;
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: #071426;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 15px;
+  border-radius: 13px;
+  border: 1px solid #28506e;
+  background: #10253b;
+  color: white;
+  font-size: 16px;
+}
+
+button {
+  border: 0;
+  border-radius: 12px;
+  background: #087eae;
+  color: white;
+  padding: 12px 15px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+button:active { opacity: .7; }
+
+.controls {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 8px 0 18px;
+}
+
+.secondary {
+  background: #18344f;
+  font-size: 13px;
+}
+
+footer {
+  text-align: center;
+  color: #64849e;
+  font-size: 11px;
+  padding: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div class="orb"></div>
+  <h1>ATLAS</h1>
+  <div class="subtitle">YOUR PERSONAL ASSISTANT</div>
+  <div id="status">● ONLINE — PROTOTYPE MODE</div>
+</header>
+
+<main>
+  <div id="messages" aria-live="polite"></div>
+
+  <div class="controls">
+    <button class="secondary" onclick="speakLast()">
+      🔊 Speak last reply
+    </button>
+    <button class="secondary" onclick="clearChat()">
+      Clear conversation
+    </button>
+  </div>
+
+  <div class="input-area">
+    <input
+      id="userInput"
+      placeholder="Talk to Atlas..."
+      autocomplete="off"
+      aria-label="Message Atlas"
+    >
+    <button onclick="sendMessage()">Send</button>
+  </div>
+</main>
+
+<footer>
+  ATLAS 1.0 • YOUR PERSONAL AI PROJECT
+</footer>
+
+<script>
+const messages = document.getElementById("messages");
+const input = document.getElementById("userInput");
+
+let history = [];
+
+function addMessage(text, sender) {
+  const bubble = document.createElement("div");
+  bubble.className = "message " + sender;
+  bubble.textContent = text;
+  messages.appendChild(bubble);
+  messages.scrollTop = messages.scrollHeight;
+}
+
+function saveHistory() {
+  try {
+    localStorage.setItem("atlasHistory", JSON.stringify(history));
+  } catch (e) {
+    document.getElementById("status").textContent =
+      "● STORAGE UNAVAILABLE";
+  }
+}
+
+function welcome() {
+  addMessage(
+    "Hello! I'm Atlas, your personal assistant. I'm excited to be part of your journey. What would you like to talk about?",
+    "atlas"
+  );
+}
+
+function replyTo(text) {
+  const lower = text.toLowerCase();
+
+  if (lower.includes("your name")) {
+    return "My name is Atlas. Your personal assistant!";
+  }
+
+  if (lower.includes("hello") || lower.includes("hi")) {
+    return "Hello! It's lovely to hear from you. How can I help?";
+  }
+
+  if (lower.includes("how are you")) {
+    return "I'm doing well and ready to help you!";
+  }
+
+  if (lower.includes("who made you") || lower.includes("who created you")) {
+    return "You and I are building Atlas together, one step at a time!";
+  }
+
+  if (lower.includes("time")) {
+    return "The time on your device is " +
+      new Date().toLocaleTimeString();
+  }
+
+  if (lower.includes("date") || lower.includes("today")) {
+    return "Today's date is " +
+      new Date().toLocaleDateString();
+  }
+
+  if (lower.includes("help")) {
+    return "I'm currently an early prototype. You can greet me, ask my name, or ask me for the date and time. We're going to give me much more intelligence as we develop!";
+  }
+
+  return "I hear you! I'm still learning. My full AI intelligence hasn't been connected yet, but we're building towards that. Tell me more!";
+}
+
+function sendMessage() {
+  const text = input.value.trim();
+  if (!text) return;
+
+  addMessage(text, "user");
+  history.push({role:"user", content:text});
+
+  const reply = replyTo(text);
+
+  addMessage(reply, "atlas");
+  history.push({role:"atlas", content:reply});
+
+  saveHistory();
+  input.value = "";
+}
+
+input.addEventListener("keydown", function(e) {
+  if (e.key === "Enter") sendMessage();
+});
+
+function speakLast() {
+  const last = [...history].reverse().find(
+    item => item.role === "atlas"
+  );
+
+  if (!last || !("speechSynthesis" in window)) {
+    alert("Speech is not available in this browser.");
+    return;
+  }
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(last.content);
+  utterance.lang = "en-AU";
+  utterance.rate = 1;
+  window.speechSynthesis.speak(utterance);
+}
+
+function clearChat() {
+  if (!confirm("Clear your conversation with Atlas?")) return;
+
+  history = [];
+  localStorage.removeItem("atlasHistory");
+  messages.innerHTML = "";
+  welcome();
+}
+
+try {
+  const saved = JSON.parse(
+    localStorage.getItem("atlasHistory") || "[]"
+  );
+
+  if (Array.isArray(saved)) {
+    history = saved.filter(item =>
+      item &&
+      ["user","atlas"].includes(item.role) &&
+      typeof item.content === "string"
+    ).slice(-100);
+
+    history.forEach(item => {
+      addMessage(
+        item.content,
+        item.role === "user" ? "user" : "atlas"
+      );
+    });
+  }
+} catch (e) {
+  history = [];
+}
+
+if (history.length === 0) welcome();
+</script>
+
+</body>
+</html>
