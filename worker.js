@@ -1,7 +1,5 @@
 const ALLOWED_ORIGIN = "https://tysjj8mt27-stack.github.io";
 
-const ALLOWED_ORIGIN = "https://tysjj8mt27-stack.github.io";
-
 const encoder = new TextEncoder();
 function toBase64Url(bytes) {
   let binary = "";
