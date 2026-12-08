@@ -172,7 +172,7 @@ footer {
       Clear conversation
     </button>
     <label class="secondary" style="padding:8px 10px;border-radius:10px;">
-      Backup iPhone voice
+      Preferred iPhone voice
       <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
     </label>
   </div>
@@ -287,11 +287,11 @@ function loadVoices() {
     select.appendChild(option);
   });
 
-  const preferred = choices.find(voice =>
+  const preferred = choices.find(voice => /allison/i.test(voice.name) && /premium/i.test(voice.name)) || choices.find(voice => /allison/i.test(voice.name)) || choices.find(voice =>
     /samantha|karen|moira|tessa|ava|female|matilda/i.test(voice.name)
   ) || choices.find(voice => /en-AU/i.test(voice.lang)) || choices[0];
 
-  if (choices.some(voice => voice.name === previous)) {
+  if (preferred && /allison/i.test(preferred.name)) { select.value = preferred.name; } else if (choices.some(voice => voice.name === previous)) {
     select.value = previous;
   } else if (preferred) {
     select.value = preferred.name;
@@ -314,6 +314,8 @@ function speakBrowser(text, resumeCall = false) {
 }
 
 async function speakText(text, resumeCall = false) {
+  const allison = speechSynthesis.getVoices().filter(v => /allison/i.test(v.name));
+  if (allison.length) { stopNeural(); document.getElementById("voiceSelect").value = (allison.find(v=>/premium/i.test(v.name)) || allison[0]).name; return speakBrowser(text,resumeCall); }
   stopNeural();
   speechSynthesis.cancel();
   const generation = speechGeneration;
