@@ -545,7 +545,11 @@ async function speakText(text, resumeCall = false) {
     for (const chunk of chunks) {
       if (generation !== speechGeneration) return;
       const response = await fetch(ATLAS_API_URL+"?action=neural-speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk.trim().slice(0,200)})});
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) { const detail = await response.json().catch(() => ({})); throw Error(detail.error || "Voice service HTTP " + response.status); }
+      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) {
+        const detail = await response.json().catch(() => ({}));
+        const reason = [detail.error, detail.detail].filter(Boolean).join(": ");
+        throw Error(reason || "Voice service HTTP " + response.status);
+      }
       const blob = await response.blob();
       if (generation !== speechGeneration) return;
       const audioContext = await unlockAtlasAudio();
@@ -578,7 +582,7 @@ async function speakText(text, resumeCall = false) {
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
     if (generation === speechGeneration) {
-      status.textContent = "● USING IPHONE VOICE — NEURAL AUDIO UNAVAILABLE";
+      status.textContent = "● HANNAH ERROR — " + (e.message || "NEURAL AUDIO UNAVAILABLE");
       // Always fall back to iOS/Safari speech so Atlas is not left text-only.
       if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
         speakBrowser(clean, resumeCall);
