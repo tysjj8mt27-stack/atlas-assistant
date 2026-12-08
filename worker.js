@@ -46,8 +46,14 @@ export default {
           method:"POST", headers:{"Authorization":"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
           body:JSON.stringify({model:"canopylabs/orpheus-v1-english",voice:"hannah",input:body.text,response_format:"wav"})
         });
-        if (!speech.ok) return json({error:"Neural voice unavailable"},502,origin);
-        return new Response(speech.body,{headers:{"Content-Type":"audio/wav","Access-Control-Allow-Origin":origin,"Cache-Control":"no-store","Vary":"Origin"}});
+        if (!speech.ok) {
+          const providerError = await speech.text().catch(() => "");
+          return json({
+            error: "Groq TTS returned HTTP " + speech.status,
+            detail: providerError.slice(0, 500) || "No provider error detail was returned."
+          }, 502, origin);
+        }
+        return new Response(speech.body,{headers:{"Content-Type":"audio/wav","Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Cache-Control":"no-store","Vary":"Origin"}});
       }
 
       if (url.searchParams.get("action") === "speak") {
