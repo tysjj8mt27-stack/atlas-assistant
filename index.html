@@ -315,8 +315,6 @@ function speakBrowser(text, resumeCall = false) {
 }
 
 async function speakText(text, resumeCall = false) {
-  const allison = speechSynthesis.getVoices().filter(v => /allison/i.test(v.name));
-  if (allison.length) { stopNeural(); document.getElementById("voiceSelect").value = (allison.find(v=>/premium/i.test(v.name)) || allison[0]).name; return speakBrowser(text,resumeCall); }
   stopNeural();
   speechSynthesis.cancel();
   const generation = speechGeneration;
@@ -328,7 +326,7 @@ async function speakText(text, resumeCall = false) {
     for (const chunk of chunks) {
       if (generation !== speechGeneration) return;
       const response = await fetch(ATLAS_API_URL+"?action=neural-speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk.trim().slice(0,200)})});
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) throw Error("Voice unavailable");
+      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) { const detail = await response.json().catch(() => ({})); throw Error(detail.error || "Voice service HTTP " + response.status); }
       const blob = await response.blob();
       if (generation !== speechGeneration) return;
       const url = URL.createObjectURL(blob);
@@ -344,7 +342,7 @@ async function speakText(text, resumeCall = false) {
     status.textContent = "● ONLINE — AI CONNECTED";
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
-    if (generation === speechGeneration) speakBrowser(text,resumeCall);
+    if (generation === speechGeneration) { if (resumeCall && calling) endCall(); status.textContent = "● HANNAH VOICE ERROR — " + (e.message || "Audio playback failed"); }
   }
 }
 
