@@ -50,54 +50,81 @@ export default {
           const providerError = await speech.text().catch(() => "");
           // If Groq is rate-limited or unavailable, use Gemini TTS as the backup.
           if (env.GEMINI_API_KEY) {
-            const fallback = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-              method: "POST",
-              headers: {
-                "x-goog-api-key": env.GEMINI_API_KEY,
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify({
-                model: "gemini-3.8-flash-tts",
-                input: [{
-                  type: "user_input",
-                  content: [{
-                    type: "text",
-                    text: body.text,
-                    annotations: [{
-                      type: "speech_metadata",
-                      style: "warm, gentle, friendly, natural conversational female voice"
+            // Gemini Developer API TTS uses generateContent with AUDIO response modality.
+            const fallback = await fetch(
+              "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent",
+              {
+                method: "POST",
+                headers: {
+                  "x-goog-api-key": env.GEMINI_API_KEY,
+                  "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [{
+                      text: "Speak this text in a warm, gentle, natural conversational female voice. Read the words exactly as written: " + body.text
                     }]
-                  }]
-                }],
-                response_format: { type: "audio" },
-                generation_config: {
-                  speech_config: [{ voice: "Aoede" }]
-                }
-              })
-            });
+                  }],
+                  generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: "Aoede" }
+                      }
+                    }
+                  }
+                })
+              }
+            );
             if (fallback.ok) {
               const result = await fallback.json();
-              const audioPart = (result.steps || [])
-                .filter(step => step.type === "model_output")
-                .flatMap(step => step.content || [])
-                .find(part => part.type === "audio" && part.data);
-              const encodedAudio = audioPart?.data || result.output_audio?.data;
-              if (encodedAudio) {
-                const binary = atob(encodedAudio);
-                const bytes = new Uint8Array(binary.length);
-                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-                return new Response(bytes, {
-                  headers: {
-                    "Content-Type": "audio/wav",
-                    "Access-Control-Allow-Origin": origin,
-                    "Access-Control-Allow-Methods": "POST, OPTIONS",
-                    "Access-Control-Allow-Headers": "Content-Type",
-                    "Cache-Control": "no-store",
-                    "Vary": "Origin"
-                  }
-                });
+              const inlineAudio = result.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data)?.inlineData;
+              if (!inlineAudio?.data) {
+                return json({error:"Gemini TTS succeeded but returned no audio data."},502,origin);
               }
-              return json({error:"Gemini TTS returned no audio data."},502,origin);
+              const binary = atob(inlineAudio.data);
+              const audioBytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) audioBytes[i] = binary.charCodeAt(i);
+              const mime = (inlineAudio.mimeType || "audio/pcm").toLowerCase();
+              let wavBytes = audioBytes;
+              if (!mime.includes("wav")) {
+                // Gemini TTS PCM is 24 kHz, 16-bit, mono. Wrap raw PCM in a WAV header for Safari.
+                const sampleRate = 24000;
+                const channels = 1;
+                const bitsPerSample = 16;
+                const dataLength = audioBytes.length;
+                const wavHeader = new ArrayBuffer(44);
+                const view = new DataView(wavHeader);
+                const write = (offset, value) => {
+                  for (let j = 0; j < value.length; j++) view.setUint8(offset + j, value.charCodeAt(j));
+                };
+                write(0, "RIFF");
+                view.setUint32(4, 36 + dataLength, true);
+                write(8, "WAVE");
+                write(12, "fmt ");
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, channels, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * channels * bitsPerSample / 8, true);
+                view.setUint16(32, channels * bitsPerSample / 8, true);
+                view.setUint16(34, bitsPerSample, true);
+                write(36, "data");
+                view.setUint32(40, dataLength, true);
+                wavBytes = new Uint8Array(44 + dataLength);
+                wavBytes.set(new Uint8Array(wavHeader), 0);
+                wavBytes.set(audioBytes, 44);
+              }
+              return new Response(wavBytes, {
+                headers: {
+                  "Content-Type": "audio/wav",
+                  "Access-Control-Allow-Origin": origin,
+                  "Access-Control-Allow-Methods": "POST, OPTIONS",
+                  "Access-Control-Allow-Headers": "Content-Type",
+                  "Cache-Control": "no-store",
+                  "Vary": "Origin"
+                }
+              });
             }
             const geminiError = await fallback.text().catch(() => "");
             return json({
