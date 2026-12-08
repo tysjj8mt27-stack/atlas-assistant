@@ -166,6 +166,7 @@ footer {
     <button class="secondary" onclick="speakLast()">
       🔊 Speak last reply
     </button>
+    <label class="secondary" style="padding:10px"><input type="checkbox" id="autoSpeak"> Speak replies automatically</label>
     <button class="secondary" onclick="clearChat()">
       Clear conversation
     </button>
@@ -249,6 +250,7 @@ async function sendMessage() {
     history = history.slice(-100);
     saveHistory();
     document.getElementById("status").textContent = "● ONLINE — AI CONNECTED";
+    if (document.getElementById("autoSpeak").checked) speakText(data.reply);
   } catch (error) {
     const message = "I'm sorry, Sir. I couldn't reach my AI brain just now. Please check that my Cloudflare Worker is deployed and that the GROQ_API_KEY secret is configured.";
     addMessage(message, "atlas");
@@ -294,48 +296,18 @@ function loadVoices() {
   }
 }
 
-let activeSpeechAudio = null;
-let activeSpeechUrl = null;
-
-async function speakText(text) {
+function speakText(text) {
+  if (!("speechSynthesis" in window)) return alert("Speech is unavailable in this browser.");
   const status = document.getElementById("status");
-  status.textContent = "● ATLAS IS PREPARING HER VOICE…";
-  try {
-    if (activeSpeechAudio) {
-      activeSpeechAudio.pause();
-      activeSpeechAudio = null;
-    }
-    if (activeSpeechUrl) {
-      URL.revokeObjectURL(activeSpeechUrl);
-      activeSpeechUrl = null;
-    }
-    const response = await fetch(ATLAS_API_URL + "?action=speak", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({text})
-    });
-    if (!response.ok) {
-      let detail = "Please check the ElevenLabs settings and account limits.";
-      try {
-        const data = await response.json();
-        if (data.error) detail = data.error;
-      } catch (e) {}
-      throw new Error(detail);
-    }
-    const audioBlob = await response.blob();
-    activeSpeechUrl = URL.createObjectURL(audioBlob);
-    activeSpeechAudio = new Audio(activeSpeechUrl);
-    activeSpeechAudio.onended = () => {
-      status.textContent = "● ONLINE — AI CONNECTED";
-      if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
-      activeSpeechUrl = null;
-      activeSpeechAudio = null;
-    };
-    await activeSpeechAudio.play();
-  } catch (error) {
-    status.textContent = "● VOICE CONNECTION ERROR";
-    alert("Sorry, Sir. Atlas couldn't use Sally's AI voice. " + error.message);
-  }
+  speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  const voice = speechSynthesis.getVoices().find(v => v.name === document.getElementById("voiceSelect").value);
+  if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+  utterance.rate = 0.95;
+  utterance.onstart = () => status.textContent = "● ATLAS IS SPEAKING";
+  utterance.onend = () => status.textContent = "● ONLINE — AI CONNECTED";
+  utterance.onerror = () => status.textContent = "● TAP SPEAK LAST REPLY TO TRY AGAIN";
+  speechSynthesis.speak(utterance);
 }
 
 function speakLast() {
