@@ -137,6 +137,32 @@ button:active { opacity: .7; }
   color: white;
 }
 
+.phone-actions {
+  margin: 8px 0 14px;
+  padding: 13px;
+  border: 1px solid #28506e;
+  border-radius: 14px;
+  background: #10253b;
+}
+.phone-actions-title {
+  color: #9fdcf5;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.phone-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.phone-actions-grid button { width: 100%; }
+.phone-actions-hint {
+  color: #91aabe;
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: 9px;
+}
+
 #micButton.recording {
   background: #b83248;
 }
@@ -176,6 +202,17 @@ footer {
       <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
     </label>
   </div>
+
+  <section class="phone-actions" aria-label="iPhone actions">
+    <div class="phone-actions-title">iPhone quick actions</div>
+    <div class="phone-actions-grid">
+      <button class="secondary" type="button" onclick="openPhoneApp('messages')">Messages</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('mail')">Mail</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('maps')">Maps</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('phone')">Phone</button>
+    </div>
+    <div class="phone-actions-hint">You stay in control: these buttons open the app; they do not send messages or place calls.</div>
+  </section>
 
   <div class="input-area">
     <input
@@ -245,11 +282,51 @@ function welcome() {
 }
 
 const ATLAS_API_URL = "https://weathered-paper-56b2.yv8wm98hb6.workers.dev";
+function openPhoneApp(app) {
+  const destinations = {
+    messages: "sms:",
+    mail: "mailto:",
+    maps: "https://maps.apple.com/",
+    phone: "tel:"
+  };
+  const destination = destinations[app];
+  if (!destination) return;
+  document.getElementById("status").textContent = "● OPENING " + app.toUpperCase();
+  window.location.href = destination;
+}
+
+function handlePhoneCommand(text) {
+  const command = text.trim().replace(/^atlas[, ]*/i, "").toLowerCase();
+  const routes = [
+    [/^(open|launch) (messages|text messages)$/i, "messages"],
+    [/^(open|launch) (mail|email)$/i, "mail"],
+    [/^(open|launch) (maps|apple maps)$/i, "maps"],
+    [/^(open|launch) (phone|dialer)$/i, "phone"]
+  ];
+  for (const [pattern, app] of routes) {
+    if (pattern.test(command)) {
+      openPhoneApp(app);
+      return "Opening " + app + " on your iPhone, Sir. You can review anything before sending or calling.";
+    }
+  }
+  return null;
+}
+
 let sending = false;
 
 async function sendMessage() {
   const text = input.value.trim();
   if (!text || sending) return;
+  const phoneReply = handlePhoneCommand(text);
+  if (phoneReply !== null) {
+    input.value = "";
+    addMessage(text, "user");
+    addMessage(phoneReply, "atlas");
+    history.push({role:"user", content:text}, {role:"atlas", content:phoneReply});
+    history = history.slice(-100);
+    saveHistory();
+    return;
+  }
   const memoryReply=memoryCommand(text);
   if(memoryReply!==null){input.value="";addMessage(text,"user");addMessage(memoryReply,"atlas");if(calling||document.getElementById("autoSpeak").checked)speakText(memoryReply,calling);return;}
   addMessage(text, "user");
