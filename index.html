@@ -582,7 +582,10 @@ async function speakText(text, resumeCall = false) {
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
     if (generation === speechGeneration) {
-      status.textContent = "● HANNAH ERROR — " + (e.message || "NEURAL AUDIO UNAVAILABLE");
+      const voiceError = e.message || "Neural audio unavailable";
+      status.textContent = "● HANNAH ERROR — " + voiceError;
+      // Show the actual provider/playback failure before using the iPhone fallback.
+      alert("Atlas Hannah voice error:\n" + voiceError);
       // Always fall back to iOS/Safari speech so Atlas is not left text-only.
       if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
         speakBrowser(clean, resumeCall);
