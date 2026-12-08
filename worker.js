@@ -41,6 +41,40 @@ export default {
     }
 
     try {
+      const url = new URL(request.url);
+
+      if (url.searchParams.get("action") === "transcribe") {
+        const form = await request.formData();
+        const audio = form.get("audio");
+        if (!(audio instanceof File)) {
+          return json({ error: "Audio recording is missing." }, 400, origin);
+        }
+
+        const groqForm = new FormData();
+        groqForm.append("file", audio, audio.name || "atlas-recording.m4a");
+        groqForm.append("model", "whisper-large-v3-turbo");
+        groqForm.append("language", "en");
+        groqForm.append("response_format", "json");
+
+        const transcription = await fetch(
+          "https://api.groq.com/openai/v1/audio/transcriptions",
+          {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + env.GROQ_API_KEY
+            },
+            body: groqForm
+          }
+        );
+
+        if (!transcription.ok) {
+          return json({ error: "Audio transcription failed." }, 502, origin);
+        }
+
+        const transcript = await transcription.json();
+        return json({ text: transcript.text || "" }, 200, origin);
+      }
+
       const body = await request.json();
       const messages = body.messages;
 
