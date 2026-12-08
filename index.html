@@ -249,7 +249,7 @@ footer {
     <button class="secondary" onclick="clearChat()">
       Clear conversation
     </button>
-    <span class="secondary" style="padding:10px">iPhone system voice</span>
+    <span class="secondary" style="padding:10px">iPhone voice (Siri if available)</span>
   </div>
 
 
@@ -454,8 +454,15 @@ function speakBrowser(text, resumeCall = false) {
   const status = document.getElementById("status");
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " "));
-  // Leave voice unset so Safari uses the iPhone's current system-default voice.
-  utterance.lang = "en-AU";
+  // Prefer an exposed Siri-named voice if iOS makes one available to Safari;
+  // otherwise leave voice unset so Safari uses the iPhone's system default.
+  const siriVoice = speechSynthesis.getVoices().find(v => /siri/i.test(v.name));
+  if (siriVoice) {
+    utterance.voice = siriVoice;
+    utterance.lang = siriVoice.lang || "en-AU";
+  } else {
+    utterance.lang = "en-AU";
+  }
   utterance.rate = 0.92;
   utterance.pitch = 1.0;
   utterance.volume = 1.0;
