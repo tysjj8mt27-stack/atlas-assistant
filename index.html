@@ -172,7 +172,7 @@ footer {
       Clear conversation
     </button>
     <label class="secondary" style="padding:8px 10px;border-radius:10px;">
-      Backup and replay voice
+      Backup iPhone voice
       <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
     </label>
   </div>
@@ -336,7 +336,7 @@ async function speakText(text, resumeCall = false) {
     status.textContent = "● ONLINE — AI CONNECTED";
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
-    if (generation === speechGeneration) { speakBrowser(text, resumeCall); }
+    if (generation === speechGeneration) { status.textContent = "● HANNAH UNAVAILABLE — " + (e.name === "NotAllowedError" ? "Safari blocked playback" : (e.message || "Audio playback failed")); if (resumeCall && calling) { endCall(); status.textContent = "● HANNAH UNAVAILABLE — TAP SPEAK LAST REPLY"; } }
   }
 }
 
@@ -346,8 +346,7 @@ function speakLast() {
     alert("Atlas hasn't replied yet.");
     return;
   }
-  stopNeural();
-  speakBrowser(last.content);
+  speakText(last.content);
 }
 
 let calling = false;
