@@ -294,26 +294,48 @@ function loadVoices() {
   }
 }
 
-function speakText(text) {
-  if (!("speechSynthesis" in window)) {
-    alert("Speech is not available in this browser.");
-    return;
-  }
+let activeSpeechAudio = null;
+let activeSpeechUrl = null;
 
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const chosen = window.speechSynthesis.getVoices().find(
-    voice => voice.name === document.getElementById("voiceSelect").value
-  );
-  if (chosen) {
-    utterance.voice = chosen;
-    utterance.lang = chosen.lang;
-  } else {
-    utterance.lang = "en-AU";
+async function speakText(text) {
+  const status = document.getElementById("status");
+  status.textContent = "● ATLAS IS PREPARING HER VOICE…";
+  try {
+    if (activeSpeechAudio) {
+      activeSpeechAudio.pause();
+      activeSpeechAudio = null;
+    }
+    if (activeSpeechUrl) {
+      URL.revokeObjectURL(activeSpeechUrl);
+      activeSpeechUrl = null;
+    }
+    const response = await fetch(ATLAS_API_URL + "?action=speak", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({text})
+    });
+    if (!response.ok) {
+      let detail = "Please check the ElevenLabs settings and account limits.";
+      try {
+        const data = await response.json();
+        if (data.error) detail = data.error;
+      } catch (e) {}
+      throw new Error(detail);
+    }
+    const audioBlob = await response.blob();
+    activeSpeechUrl = URL.createObjectURL(audioBlob);
+    activeSpeechAudio = new Audio(activeSpeechUrl);
+    activeSpeechAudio.onended = () => {
+      status.textContent = "● ONLINE — AI CONNECTED";
+      if (activeSpeechUrl) URL.revokeObjectURL(activeSpeechUrl);
+      activeSpeechUrl = null;
+      activeSpeechAudio = null;
+    };
+    await activeSpeechAudio.play();
+  } catch (error) {
+    status.textContent = "● VOICE CONNECTION ERROR";
+    alert("Sorry, Sir. Atlas couldn't use Sally's AI voice. " + error.message);
   }
-  utterance.rate = 0.95;
-  utterance.pitch = 1.08;
-  window.speechSynthesis.speak(utterance);
 }
 
 function speakLast() {
