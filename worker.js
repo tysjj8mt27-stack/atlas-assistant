@@ -36,14 +36,58 @@ export default {
       return json({ error: "Use POST" }, 405, origin);
     }
 
-    if (!env.GROQ_API_KEY) {
-      return json({ error: "AI key is not configured" }, 500, origin);
-    }
-
     try {
       const url = new URL(request.url);
 
+      if (url.searchParams.get("action") === "speak") {
+        if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) {
+          return json({ error: "ElevenLabs voice settings are missing." }, 500, origin);
+        }
+        const body = await request.json();
+        if (typeof body.text !== "string" || !body.text.trim()) {
+          return json({ error: "Text to speak is required." }, 400, origin);
+        }
+        const speech = await fetch(
+          "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(env.ELEVENLABS_VOICE_ID),
+          {
+            method: "POST",
+            headers: {
+              "xi-api-key": env.ELEVENLABS_API_KEY,
+              "Content-Type": "application/json",
+              "Accept": "audio/mpeg"
+            },
+            body: JSON.stringify({
+              text: body.text.slice(0, 5000),
+              model_id: "eleven_turbo_v2_5",
+              voice_settings: {
+                stability: 0.45,
+                similarity_boost: 0.8,
+                style: 0.25,
+                use_speaker_boost: true
+              }
+            })
+          }
+        );
+        if (!speech.ok) {
+          return json({ error: "ElevenLabs could not generate speech. Check the API key, voice ID and account limits." }, 502, origin);
+        }
+        return new Response(await speech.arrayBuffer(), {
+          status: 200,
+          headers: {
+            "Content-Type": "audio/mpeg",
+            "Access-Control-Allow-Origin": origin,
+            "Access-Control-Allow-Methods": "POST, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type",
+            "Cache-Control": "no-store",
+            "Vary": "Origin"
+          }
+        });
+      }
+
       if (url.searchParams.get("action") === "transcribe") {
+        if (!env.GROQ_API_KEY) {
+          return json({ error: "AI key is not configured" }, 500, origin);
+        }
         const form = await request.formData();
         const audio = form.get("audio");
         if (!(audio instanceof File)) {
@@ -75,6 +119,9 @@ export default {
         return json({ text: transcript.text || "" }, 200, origin);
       }
 
+      if (!env.GROQ_API_KEY) {
+        return json({ error: "AI key is not configured" }, 500, origin);
+      }
       const body = await request.json();
       const messages = body.messages;
 
