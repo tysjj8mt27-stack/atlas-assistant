@@ -302,10 +302,11 @@ function speakText(text, resumeCall = false) {
   if (!("speechSynthesis" in window)) return alert("Speech is unavailable in this browser.");
   const status = document.getElementById("status");
   speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " ").replace(/([.!?])\s+/g, "$1  "));
   const voice = speechSynthesis.getVoices().find(v => v.name === document.getElementById("voiceSelect").value);
   if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
-  utterance.rate = 0.95;
+  utterance.rate = 0.90;
+  utterance.pitch = 1.0;
   utterance.onstart = () => status.textContent = "● ATLAS IS SPEAKING";
   utterance.onend = () => { status.textContent = "● ONLINE — AI CONNECTED"; if (resumeCall && calling) setTimeout(listenCall, 350); };
   utterance.onerror = () => { if (resumeCall && calling) endCall(); status.textContent = "● TAP SPEAK LAST REPLY TO TRY AGAIN"; };
