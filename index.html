@@ -167,12 +167,12 @@ footer {
     <button class="secondary" onclick="speakLast()">
       🔊 Speak last reply
     </button>
-    <label class="secondary" style="padding:10px"><input type="checkbox" id="autoSpeak"> Speak replies automatically</label>
+    <label class="secondary" style="padding:10px"><input type="checkbox" id="autoSpeak" checked> Speak replies automatically</label>
     <button class="secondary" onclick="clearChat()">
       Clear conversation
     </button>
     <label class="secondary" style="padding:8px 10px;border-radius:10px;">
-      Preferred iPhone voice
+      Backup and replay voice
       <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
     </label>
   </div>
@@ -287,15 +287,9 @@ function loadVoices() {
     select.appendChild(option);
   });
 
-  const preferred = choices.find(voice => /allison/i.test(voice.name) && /premium/i.test(voice.name)) || choices.find(voice => /allison/i.test(voice.name)) || choices.find(voice =>
-    /samantha|karen|moira|tessa|ava|female|matilda/i.test(voice.name)
-  ) || choices.find(voice => /en-AU/i.test(voice.lang)) || choices[0];
-
-  if (preferred && /allison/i.test(preferred.name)) { select.value = preferred.name; } else if (choices.some(voice => voice.name === previous)) {
-    select.value = previous;
-  } else if (preferred) {
-    select.value = preferred.name;
-  }
+  const preferred = choices.find(v => /ava|samantha|serena|kate|moira|tessa|matilda/i.test(v.name) && /premium|enhanced/i.test(v.name)) || choices.find(v => /ava|samantha|serena|kate|moira|tessa|matilda/i.test(v.name)) || choices.find(v => /allison/i.test(v.name)) || choices[0];
+  if (previous && choices.some(v => v.name === previous)) select.value = previous;
+  else if (preferred) select.value = preferred.name;
 }
 
 function speakBrowser(text, resumeCall = false) {
@@ -342,7 +336,7 @@ async function speakText(text, resumeCall = false) {
     status.textContent = "● ONLINE — AI CONNECTED";
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
-    if (generation === speechGeneration) { if (resumeCall && calling) endCall(); status.textContent = "● HANNAH VOICE ERROR — " + (e.message || "Audio playback failed"); }
+    if (generation === speechGeneration) { speakBrowser(text, resumeCall); }
   }
 }
 
@@ -352,7 +346,8 @@ function speakLast() {
     alert("Atlas hasn't replied yet.");
     return;
   }
-  speakText(last.content);
+  stopNeural();
+  speakBrowser(last.content);
 }
 
 let calling = false;
