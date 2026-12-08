@@ -163,6 +163,32 @@ button:active { opacity: .7; }
   margin-top: 9px;
 }
 
+.action-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 13px;
+  padding-top: 12px;
+  border-top: 1px solid #28506e;
+}
+.action-form label {
+  color: #c6e8f7;
+  font-size: 12px;
+  font-weight: 600;
+}
+.action-form input, .action-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #28506e;
+  background: #071a2c;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+.action-form textarea { resize: vertical; }
+.action-form button { justify-self: start; }
+
 #micButton.recording {
   background: #b83248;
 }
@@ -204,14 +230,43 @@ footer {
   </div>
 
   <section class="phone-actions" aria-label="iPhone actions">
-    <div class="phone-actions-title">iPhone quick actions</div>
+    <div class="phone-actions-title">iPhone control — quick actions</div>
     <div class="phone-actions-grid">
-      <button class="secondary" type="button" onclick="openPhoneApp('messages')">Messages</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('mail')">Mail</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('maps')">Maps</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('phone')">Phone</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('maps')">Open Maps</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('phone')">Open Phone</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('messages')">Open Messages</button>
+      <button class="secondary" type="button" onclick="openPhoneApp('mail')">Open Mail</button>
+      <button class="secondary" type="button" onclick="openReminders()">Open Reminders</button>
+      <button class="secondary" type="button" onclick="startVoiceHelp()">Voice commands</button>
     </div>
-    <div class="phone-actions-hint">You stay in control: these buttons open the app; they do not send messages or place calls.</div>
+
+    <div class="action-form">
+      <label for="smsTo">Prepare a text message</label>
+      <input id="smsTo" type="tel" placeholder="Recipient phone number">
+      <textarea id="smsBody" rows="2" placeholder="Message to prepare"></textarea>
+      <button type="button" onclick="prepareText()">Continue in Messages</button>
+    </div>
+
+    <div class="action-form">
+      <label for="callTo">Prepare a phone call</label>
+      <input id="callTo" type="tel" placeholder="Phone number">
+      <button type="button" onclick="prepareCall()">Open dialer</button>
+    </div>
+
+    <div class="action-form">
+      <label for="emailTo">Prepare an email</label>
+      <input id="emailTo" type="email" placeholder="Recipient email address">
+      <input id="emailSubject" type="text" placeholder="Subject">
+      <textarea id="emailBody" rows="2" placeholder="Email message"></textarea>
+      <button type="button" onclick="prepareEmail()">Continue in Mail</button>
+    </div>
+
+    <div class="action-form">
+      <label for="reminderText">Prepare a reminder</label>
+      <input id="reminderText" type="text" placeholder="What do you need to remember?">
+      <button type="button" onclick="prepareReminder()">Open Reminders</button>
+    </div>
+    <div class="phone-actions-hint">Atlas prepares actions for you. iOS opens the relevant app; review and tap Send or Call yourself. Reminders opens for you to add the item.</div>
   </section>
 
   <div class="input-area">
@@ -295,19 +350,106 @@ function openPhoneApp(app) {
   window.location.href = destination;
 }
 
+function openReminders() {
+  document.getElementById("status").textContent = "● OPENING REMINDERS";
+  window.location.href = "reminders://";
+}
+
+function startVoiceHelp() {
+  const help = "You can say: Atlas, open Maps; Atlas, open Messages; text 0412345678 saying Hello; call 0412345678; email name@example.com subject Hello saying Your message; or remind me to buy milk. I'll prepare the action, and you approve it in the iPhone app.";
+  addMessage(help, "atlas");
+  if (calling || document.getElementById("autoSpeak").checked) speakText(help, calling);
+}
+
+function prepareText() {
+  const recipient = document.getElementById("smsTo").value.trim();
+  const body = document.getElementById("smsBody").value.trim();
+  if (!recipient || !body) return alert("Enter a phone number and message first.");
+  const url = "sms:" + encodeURIComponent(recipient) + "&body=" + encodeURIComponent(body);
+  document.getElementById("status").textContent = "● OPENING MESSAGE DRAFT";
+  window.location.href = url;
+}
+
+function prepareCall() {
+  const number = document.getElementById("callTo").value.trim();
+  if (!number) return alert("Enter a phone number first.");
+  document.getElementById("status").textContent = "● OPENING PHONE DIALER";
+  window.location.href = "tel:" + encodeURIComponent(number);
+}
+
+function prepareEmail() {
+  const address = document.getElementById("emailTo").value.trim();
+  if (!address) return alert("Enter an email address first.");
+  const subject = document.getElementById("emailSubject").value.trim();
+  const body = document.getElementById("emailBody").value.trim();
+  const query = new URLSearchParams();
+  if (subject) query.set("subject", subject);
+  if (body) query.set("body", body);
+  document.getElementById("status").textContent = "● OPENING EMAIL DRAFT";
+  window.location.href = "mailto:" + encodeURIComponent(address) + (query.toString() ? "?" + query.toString() : "");
+}
+
+function prepareReminder() {
+  const task = document.getElementById("reminderText").value.trim();
+  if (!task) return alert("Enter what you want to remember first.");
+  addMessage("Reminder to add: " + task + ". I'm opening Reminders so you can save it, Sir.", "atlas");
+  if (calling || document.getElementById("autoSpeak").checked) speakText("I've prepared your reminder: " + task + ". Please add and save it in Reminders, Sir.", calling);
+  window.location.href = "reminders://";
+}
+
 function handlePhoneCommand(text) {
-  const command = text.trim().replace(/^atlas[, ]*/i, "").toLowerCase();
-  const routes = [
-    [/^(open|launch) (messages|text messages)$/i, "messages"],
-    [/^(open|launch) (mail|email)$/i, "mail"],
-    [/^(open|launch) (maps|apple maps)$/i, "maps"],
-    [/^(open|launch) (phone|dialer)$/i, "phone"]
-  ];
-  for (const [pattern, app] of routes) {
-    if (pattern.test(command)) {
-      openPhoneApp(app);
-      return "Opening " + app + " on your iPhone, Sir. You can review anything before sending or calling.";
+  const command = text.trim().replace(/^atlas[, ]*/i, "").trim();
+  let match;
+  if (/^(open|launch) (messages|text messages)$/i.test(command)) {
+    openPhoneApp("messages");
+    return "Opening Messages on your iPhone, Sir.";
+  }
+  if (/^(open|launch) (mail|email)$/i.test(command)) {
+    openPhoneApp("mail");
+    return "Opening Mail on your iPhone, Sir.";
+  }
+  if (/^(open|launch) (maps|apple maps)$/i.test(command)) {
+    openPhoneApp("maps");
+    return "Opening Maps on your iPhone, Sir.";
+  }
+  if (/^(open|launch) (phone|dialer)$/i.test(command)) {
+    openPhoneApp("phone");
+    return "Opening Phone on your iPhone, Sir.";
+  }
+  if (/^(open|launch) reminders$/i.test(command)) {
+    openReminders();
+    return "Opening Reminders. You can add and save your reminder there, Sir.";
+  }
+  match = command.match(/^(?:text|message) (.+?) (?:saying|that says) (.+)$/i);
+  if (match) {
+    document.getElementById("smsTo").value = match[1].trim();
+    document.getElementById("smsBody").value = match[2].trim();
+    const reply = "I've prepared a message to " + match[1].trim() + ". I'll open Messages so you can review it and tap Send, Sir.";
+    window.location.href = "sms:" + encodeURIComponent(match[1].trim()) + "&body=" + encodeURIComponent(match[2].trim());
+    return reply;
+  }
+  match = command.match(/^call (.+)$/i);
+  if (match) {
+    const target = match[1].trim();
+    if (/^[+\d\s().-]+$/.test(target)) {
+      window.location.href = "tel:" + encodeURIComponent(target);
+      return "I've opened the dialer for " + target + ". Please confirm the call on your iPhone, Sir.";
     }
+    openPhoneApp("phone");
+    return "I've opened Phone. Please find " + target + " in your contacts and confirm the call yourself, Sir.";
+  }
+  match = command.match(/^email (\S+@\S+\.\S+) subject (.+?) (?:saying|message) (.+)$/i);
+  if (match) {
+    const query = new URLSearchParams({subject:match[2].trim(),body:match[3].trim()});
+    window.location.href = "mailto:" + encodeURIComponent(match[1].trim()) + "?" + query.toString();
+    return "I've prepared an email to " + match[1].trim() + ". Please review it and tap Send, Sir.";
+  }
+  match = command.match(/^remind me to (.+)$/i);
+  if (match) {
+    document.getElementById("reminderText").value = match[1].trim();
+    const reply = "I'll help you add this reminder: " + match[1].trim() + ". Reminders is opening; please save it there, Sir.";
+    window.location.href = "reminders://";
+    return reply;
   }
   return null;
 }
