@@ -224,10 +224,43 @@ footer {
   font-size: 11px;
   padding: 15px;
 }
+
+#authGate {
+  position: fixed; inset: 0; z-index: 9999; display: flex;
+  align-items: center; justify-content: center; padding: 22px;
+  background: #071426;
+}
+#authGate[hidden] { display: none; }
+.auth-card {
+  width: 100%; max-width: 390px; padding: 24px;
+  border: 1px solid #28506e; border-radius: 18px;
+  background: #10253b; box-shadow: 0 18px 60px #0008;
+}
+.auth-card h2 { margin: 0 0 8px; }
+.auth-card p { color: #a9c4d8; line-height: 1.5; font-size: 14px; }
+.auth-card input { width: 100%; margin: 10px 0; }
+.auth-error { min-height: 22px; color: #ffb4a8; font-size: 13px; }
+body:not(.authenticated) header,
+body:not(.authenticated) main,
+body:not(.authenticated) footer { visibility: hidden; }
 </style>
 </head>
 
 <body>
+
+<section id="authGate" aria-label="Atlas owner sign in">
+  <div class="auth-card">
+    <div class="orb"></div>
+    <h2>Atlas owner sign-in</h2>
+    <p>Enter your private owner password to unlock Atlas. Your password is checked by the Cloudflare Worker and is never stored in this website.</p>
+    <form onsubmit="loginAtlas(event)">
+      <input id="ownerPassword" type="password" autocomplete="current-password" placeholder="Owner password" required maxlength="256" aria-label="Atlas owner password">
+      <button type="submit" id="ownerLoginButton">Sign in</button>
+    </form>
+    <div id="authError" class="auth-error" role="status"></div>
+    <p>First-time setup requires the two Cloudflare Worker secrets shown in the setup instructions.</p>
+  </div>
+</section>
 
 <header>
   <div class="orb"></div>
@@ -250,6 +283,7 @@ footer {
       Clear conversation
     </button>
     <span class="secondary" style="padding:10px">iPhone voice (Siri if available)</span>
+    <button class="secondary" type="button" onclick="logoutAtlas()">Sign out</button>
   </div>
 
 
@@ -281,6 +315,7 @@ footer {
       <label for="atlasEmailDetails">Email assistant — draft only</label>
       <textarea id="atlasEmailDetails" rows="3" placeholder="Who is it for, and what should the email say?"></textarea>
       <button type="button" onclick="draftAtlasEmail()">Draft email with Atlas</button>
+      <button type="button" class="secondary" onclick="copyLastAtlasReply()">Copy last Atlas draft</button>
       <div class="tool-note">Atlas can prepare text for you to review and copy. It is not connected to an email account and cannot send messages.</div>
     </div>
     <div class="tool-card">
@@ -288,6 +323,18 @@ footer {
       <textarea id="atlasCalendarDetails" rows="3" placeholder="What event, date, time and location should I plan?"></textarea>
       <button type="button" onclick="planAtlasCalendar()">Plan event with Atlas</button>
       <div class="tool-note">Atlas can organize event details and create a calendar-ready summary. It is not connected to a calendar and cannot create events or notifications.</div>
+    </div>
+    <div class="tool-card">
+      <label for="calendarTitle">Create a calendar file (you confirm adding it)</label>
+      <input id="calendarTitle" type="text" placeholder="Event title">
+      <label for="calendarStart">Starts</label>
+      <input id="calendarStart" type="datetime-local">
+      <label for="calendarEnd">Ends</label>
+      <input id="calendarEnd" type="datetime-local">
+      <input id="calendarLocation" type="text" placeholder="Location (optional)">
+      <textarea id="calendarNotes" rows="2" placeholder="Notes (optional)"></textarea>
+      <button type="button" onclick="downloadAtlasCalendarEvent()">Download calendar event (.ics)</button>
+      <div class="tool-note">The file can be opened and reviewed in your calendar app. Atlas does not access or change your calendar directly.</div>
     </div>
   </section>
 
@@ -308,6 +355,61 @@ footer {
 </footer>
 
 <script>
+let authToken = sessionStorage.getItem("atlasOwnerSession") || "";
+if (authToken) document.body.classList.add("authenticated");
+else document.body.classList.remove("authenticated");
+
+function lockAtlas(message) {
+  authToken = "";
+  sessionStorage.removeItem("atlasOwnerSession");
+  document.body.classList.remove("authenticated");
+  const error = document.getElementById("authError");
+  if (error) error.textContent = message || "Please sign in to continue.";
+}
+async function loginAtlas(event) {
+  if (event) event.preventDefault();
+  const field = document.getElementById("ownerPassword");
+  const button = document.getElementById("ownerLoginButton");
+  const error = document.getElementById("authError");
+  const password = field.value;
+  if (!password) return;
+  button.disabled = true;
+  error.textContent = "Checking your sign-in…";
+  try {
+    const response = await fetch("https://weathered-paper-56b2.yv8wm98hb6.workers.dev?action=login", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({password})
+    });
+    const data = await response.json();
+    if (!response.ok || !data.token) throw new Error(data.error || "Sign-in failed.");
+    authToken = data.token;
+    sessionStorage.setItem("atlasOwnerSession", authToken);
+    field.value = "";
+    error.textContent = "";
+    document.body.classList.add("authenticated");
+  } catch (e) {
+    error.textContent = e.message || "Could not sign in. Check your connection.";
+  } finally {
+    button.disabled = false;
+  }
+}
+function logoutAtlas() {
+  lockAtlas("You have signed out.");
+  document.getElementById("ownerPassword").focus();
+}
+async function atlasFetch(url, options = {}) {
+  if (!authToken) {
+    lockAtlas("Please sign in to continue.");
+    throw new Error("Sign-in required.");
+  }
+  const headers = new Headers(options.headers || {});
+  headers.set("Authorization", "Bearer " + authToken);
+  const response = await fetch(url, {...options, headers});
+  if (response.status === 401) lockAtlas("Your session expired. Please sign in again.");
+  return response;
+}
+
 const messages = document.getElementById("messages");
 const input = document.getElementById("userInput");
 
@@ -411,7 +513,7 @@ async function sendMessage() {
   sending = true;
   document.getElementById("status").textContent = "● ATLAS IS THINKING…";
   try {
-    const response = await fetch(ATLAS_API_URL, {
+    const response = await atlasFetch(ATLAS_API_URL, {
       method: "POST",
       headers: {"Content-Type":"application/json"},
       body: JSON.stringify({messages: history.slice(-20).map(item => ({
@@ -605,7 +707,7 @@ async function toggleRecording() {
       form.append("audio", audioBlob, "atlas-recording." + extension);
 
       try {
-        const response = await fetch(ATLAS_API_URL + "?action=transcribe", {
+        const response = await atlasFetch(ATLAS_API_URL + "?action=transcribe", {
           method: "POST",
           body: form
         });
@@ -713,7 +815,7 @@ async function analyzeAtlasImage() {
     addMessage("Please analyze my photo: " + prompt,"user");
     document.getElementById("status").textContent = "● ANALYZING IMAGE…";
     try {
-      const response = await fetch(ATLAS_API_URL + "?action=vision", {
+      const response = await atlasFetch(ATLAS_API_URL + "?action=vision", {
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({prompt,imageData:reader.result})
@@ -743,6 +845,43 @@ function planAtlasCalendar() {
   if(!details)return alert("Add the event details first, Sir.");
   input.value="Help me plan this calendar event. Organize the title, date, start and end time, location, notes, and any missing details. Do not claim to add it to a calendar. Details: "+details;
   sendMessage();
+}
+async function copyLastAtlasReply() {
+  const replies=Array.from(document.querySelectorAll(".message.atlas"));
+  const last=replies[replies.length-1];
+  if(!last)return alert("There is no Atlas draft to copy yet.");
+  try {
+    await navigator.clipboard.writeText(last.textContent);
+    alert("Copied the latest Atlas reply. You can paste it into your email.");
+  } catch(e) {
+    alert("Copy is unavailable in this browser. Press and hold the reply to copy it.");
+  }
+}
+function icsEscape(value) {
+  return String(value||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
+}
+function icsDate(value) {
+  const date=new Date(value);
+  if(Number.isNaN(date.getTime())) throw new Error("Please enter a valid start and end date.");
+  return date.toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");
+}
+function downloadAtlasCalendarEvent() {
+  const title=document.getElementById("calendarTitle").value.trim();
+  const start=document.getElementById("calendarStart").value;
+  const end=document.getElementById("calendarEnd").value;
+  if(!title||!start||!end)return alert("Add the event title, start and end times first.");
+  try {
+    const startDate=icsDate(start), endDate=icsDate(end);
+    if(new Date(end).getTime()<=new Date(start).getTime())return alert("The end time must be after the start time.");
+    const uid=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"@atlas-assistant";
+    const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Atlas Assistant//EN","BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z"),"DTSTART:"+startDate,"DTEND:"+endDate,"SUMMARY:"+icsEscape(title),"LOCATION:"+icsEscape(document.getElementById("calendarLocation").value),"DESCRIPTION:"+icsEscape(document.getElementById("calendarNotes").value),"END:VEVENT","END:VCALENDAR"];
+    const blob=new Blob([lines.join("\r\n")],{type:"text/calendar;charset=utf-8"});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement("a");
+    link.href=url;link.download="atlas-calendar-event.ics";
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+  } catch(e) { alert(e.message||"Could not create the calendar file."); }
 }
 
 function clearChat() {
