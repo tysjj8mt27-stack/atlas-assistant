@@ -229,45 +229,7 @@ footer {
     </label>
   </div>
 
-  <section class="phone-actions" aria-label="iPhone actions">
-    <div class="phone-actions-title">iPhone control — quick actions</div>
-    <div class="phone-actions-grid">
-      <button class="secondary" type="button" onclick="openPhoneApp('maps')">Open Maps</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('phone')">Open Phone</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('messages')">Open Messages</button>
-      <button class="secondary" type="button" onclick="openPhoneApp('mail')">Open Mail</button>
-      <button class="secondary" type="button" onclick="openReminders()">Open Reminders</button>
-      <button class="secondary" type="button" onclick="startVoiceHelp()">Voice commands</button>
-    </div>
 
-    <div class="action-form">
-      <label for="smsTo">Prepare a text message</label>
-      <input id="smsTo" type="tel" placeholder="Recipient phone number">
-      <textarea id="smsBody" rows="2" placeholder="Message to prepare"></textarea>
-      <button type="button" onclick="prepareText()">Continue in Messages</button>
-    </div>
-
-    <div class="action-form">
-      <label for="callTo">Prepare a phone call</label>
-      <input id="callTo" type="tel" placeholder="Phone number">
-      <button type="button" onclick="prepareCall()">Open dialer</button>
-    </div>
-
-    <div class="action-form">
-      <label for="emailTo">Prepare an email</label>
-      <input id="emailTo" type="email" placeholder="Recipient email address">
-      <input id="emailSubject" type="text" placeholder="Subject">
-      <textarea id="emailBody" rows="2" placeholder="Email message"></textarea>
-      <button type="button" onclick="prepareEmail()">Continue in Mail</button>
-    </div>
-
-    <div class="action-form">
-      <label for="reminderText">Prepare a reminder</label>
-      <input id="reminderText" type="text" placeholder="What do you need to remember?">
-      <button type="button" onclick="prepareReminder()">Open Reminders</button>
-    </div>
-    <div class="phone-actions-hint">Atlas prepares actions for you. iOS opens the relevant app; review and tap Send or Call yourself. Reminders opens for you to add the item.</div>
-  </section>
 
   <div class="input-area">
     <input
