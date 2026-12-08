@@ -198,61 +198,48 @@ function saveHistory() {
 
 function welcome() {
   addMessage(
-    "Hello! I'm Atlas, your personal assistant. I'm excited to be part of your journey. What would you like to talk about?",
+    "Hello, Sir. I'm Atlas, your personal AI companion. It's lovely to see you. How can I help today?",
     "atlas"
   );
 }
 
-function replyTo(text) {
-  const lower = text.toLowerCase();
+const ATLAS_API_URL = "https://weathered-paper-56b2.yv8wm98hb6.workers.dev";
+let sending = false;
 
-  if (lower.includes("your name")) {
-    return "My name is Atlas. Your personal assistant!";
-  }
-
-  if (lower.includes("hello") || lower.includes("hi")) {
-    return "Hello! It's lovely to hear from you. How can I help?";
-  }
-
-  if (lower.includes("how are you")) {
-    return "I'm doing well and ready to help you!";
-  }
-
-  if (lower.includes("who made you") || lower.includes("who created you")) {
-    return "You and I are building Atlas together, one step at a time!";
-  }
-
-  if (lower.includes("time")) {
-    return "The time on your device is " +
-      new Date().toLocaleTimeString();
-  }
-
-  if (lower.includes("date") || lower.includes("today")) {
-    return "Today's date is " +
-      new Date().toLocaleDateString();
-  }
-
-  if (lower.includes("help")) {
-    return "I'm currently an early prototype. You can greet me, ask my name, or ask me for the date and time. We're going to give me much more intelligence as we develop!";
-  }
-
-  return "I hear you! I'm still learning. My full AI intelligence hasn't been connected yet, but we're building towards that. Tell me more!";
-}
-
-function sendMessage() {
+async function sendMessage() {
   const text = input.value.trim();
-  if (!text) return;
-
+  if (!text || sending) return;
   addMessage(text, "user");
   history.push({role:"user", content:text});
-
-  const reply = replyTo(text);
-
-  addMessage(reply, "atlas");
-  history.push({role:"atlas", content:reply});
-
-  saveHistory();
   input.value = "";
+  sending = true;
+  document.getElementById("status").textContent = "● ATLAS IS THINKING…";
+  try {
+    const response = await fetch(ATLAS_API_URL, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({messages: history.slice(-20).map(item => ({
+        role: item.role === "user" ? "user" : "assistant",
+        content: item.content
+      }))})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "AI service error");
+    if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("Empty AI reply");
+    addMessage(data.reply, "atlas");
+    history.push({role:"atlas", content:data.reply});
+    history = history.slice(-100);
+    saveHistory();
+    document.getElementById("status").textContent = "● ONLINE — AI CONNECTED";
+  } catch (error) {
+    const message = "I'm sorry, Sir. I couldn't reach my AI brain just now. Please check that my Cloudflare Worker is deployed and that the GROQ_API_KEY secret is configured.";
+    addMessage(message, "atlas");
+    history.push({role:"atlas", content:message});
+    saveHistory();
+    document.getElementById("status").textContent = "● CONNECTION ERROR";
+  } finally {
+    sending = false;
+  }
 }
 
 input.addEventListener("keydown", function(e) {
