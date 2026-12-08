@@ -157,6 +157,38 @@ export default {
         });
       }
 
+      if (url.searchParams.get("action") === "vision") {
+        if (!env.GROQ_API_KEY) return json({error:"AI key is not configured."},500,origin);
+        const body = await request.json();
+        if (typeof body.prompt !== "string" || !body.prompt.trim()) return json({error:"Add a question about the image."},400,origin);
+        if (typeof body.imageData !== "string" || body.imageData.length > 6000000) return json({error:"Image is missing or too large. Choose an image under 4 MB."},400,origin);
+        const match = body.imageData.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=]+)$/);
+        if (!match) return json({error:"Please choose a JPEG, PNG, WEBP or GIF image."},400,origin);
+        const visionResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+          method:"POST",
+          headers:{"Authorization":"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
+          body:JSON.stringify({
+            model:"qwen/qwen3.8-27b",
+            messages:[{
+              role:"user",
+              content:[
+                {type:"text",text:body.prompt.slice(0,1200)},
+                {type:"image_url",image_url:{url:body.imageData}}
+              ]
+            }],
+            max_completion_tokens:900
+          })
+        });
+        if (!visionResponse.ok) {
+          const detail = await visionResponse.text().catch(()=>"");
+          return json({error:"Image analysis failed.",detail:detail.slice(0,400)},502,origin);
+        }
+        const result = await visionResponse.json();
+        const reply = result.choices?.[0]?.message?.content;
+        if (typeof reply !== "string" || !reply.trim()) return json({error:"No image analysis was returned."},502,origin);
+        return json({reply},200,origin);
+      }
+
       if (url.searchParams.get("action") === "transcribe") {
         if (!env.GROQ_API_KEY) {
           return json({ error: "AI key is not configured" }, 500, origin);
