@@ -1,43 +1,5 @@
 const ALLOWED_ORIGIN = "https://tysjj8mt27-stack.github.io";
 
-const encoder = new TextEncoder();
-function toBase64Url(bytes) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-function fromBase64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4);
-  const binary = atob(padded);
-  return Uint8Array.from(binary, c => c.charCodeAt(0));
-}
-async function hmac(secret, value) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
-  return new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(value)));
-}
-function safeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-async function createSession(secret) {
-  const payload = toBase64Url(encoder.encode(JSON.stringify({sub:"atlas-owner",exp:Math.floor(Date.now()/1000)+28800})));
-  const signature = toBase64Url(await hmac(secret, payload));
-  return payload + "." + signature;
-}
-async function validSession(token, secret) {
-  try {
-    if (!token || !secret) return false;
-    const parts = token.split(".");
-    if (parts.length !== 2) return false;
-    const expected = toBase64Url(await hmac(secret, parts[0]));
-    if (!safeEqual(expected, parts[1])) return false;
-    const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
-    return payload.sub === "atlas-owner" && Number.isFinite(payload.exp) && payload.exp > Math.floor(Date.now()/1000);
-  } catch (e) { return false; }
-}
-
 function json(data, status, origin) {
   return new Response(JSON.stringify(data), {
     status,
@@ -45,7 +7,7 @@ function json(data, status, origin) {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": origin,
       "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Headers": "Content-Type",
       "Vary": "Origin"
     }
   });
@@ -64,7 +26,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": origin,
           "Access-Control-Allow-Methods": "POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
+          "Access-Control-Allow-Headers": "Content-Type",
           "Vary": "Origin"
         }
       });
@@ -76,27 +38,6 @@ export default {
 
     try {
       const url = new URL(request.url);
-
-      if (url.searchParams.get("action") === "login") {
-        if (!env.ATLAS_OWNER_PASSWORD || !env.ATLAS_SESSION_SECRET ||
-            env.ATLAS_OWNER_PASSWORD.length < 12 || env.ATLAS_SESSION_SECRET.length < 32) {
-          return json({error:"Owner sign-in is not configured. Add ATLAS_OWNER_PASSWORD and ATLAS_SESSION_SECRET as Cloudflare Worker secrets."},503,origin);
-        }
-        const loginBody = await request.json();
-        if (typeof loginBody.password !== "string" || loginBody.password.length > 256) {
-          return json({error:"Enter your Atlas owner password."},400,origin);
-        }
-        const submitted = toBase64Url(await hmac(env.ATLAS_SESSION_SECRET, loginBody.password));
-        const expected = toBase64Url(await hmac(env.ATLAS_SESSION_SECRET, env.ATLAS_OWNER_PASSWORD));
-        if (!safeEqual(submitted, expected)) return json({error:"That owner password is not correct."},401,origin);
-        return json({token:await createSession(env.ATLAS_SESSION_SECRET),expiresIn:28800},200,origin);
-      }
-
-      const authorization = request.headers.get("Authorization") || "";
-      const bearer = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
-      if (!await validSession(bearer, env.ATLAS_SESSION_SECRET)) {
-        return json({error:"Sign in required or your Atlas session has expired."},401,origin);
-      }
 
       if (url.searchParams.get("action") === "vision") {
         if (!env.GROQ_API_KEY) return json({error:"AI key is not configured."},500,origin);
