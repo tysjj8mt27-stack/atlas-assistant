@@ -48,9 +48,66 @@ export default {
         });
         if (!speech.ok) {
           const providerError = await speech.text().catch(() => "");
+          // If Groq is rate-limited or unavailable, use Gemini TTS as the backup.
+          if (env.GEMINI_API_KEY) {
+            const fallback = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
+              method: "POST",
+              headers: {
+                "x-goog-api-key": env.GEMINI_API_KEY,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                model: "gemini-3.8-flash-tts",
+                input: [{
+                  type: "user_input",
+                  content: [{
+                    type: "text",
+                    text: body.text,
+                    annotations: [{
+                      type: "speech_metadata",
+                      style: "warm, gentle, friendly, natural conversational female voice"
+                    }]
+                  }]
+                }],
+                response_format: { type: "audio" },
+                generation_config: {
+                  speech_config: [{ voice: "Aoede" }]
+                }
+              })
+            });
+            if (fallback.ok) {
+              const result = await fallback.json();
+              const audioPart = (result.steps || [])
+                .filter(step => step.type === "model_output")
+                .flatMap(step => step.content || [])
+                .find(part => part.type === "audio" && part.data);
+              const encodedAudio = audioPart?.data || result.output_audio?.data;
+              if (encodedAudio) {
+                const binary = atob(encodedAudio);
+                const bytes = new Uint8Array(binary.length);
+                for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+                return new Response(bytes, {
+                  headers: {
+                    "Content-Type": "audio/wav",
+                    "Access-Control-Allow-Origin": origin,
+                    "Access-Control-Allow-Methods": "POST, OPTIONS",
+                    "Access-Control-Allow-Headers": "Content-Type",
+                    "Cache-Control": "no-store",
+                    "Vary": "Origin"
+                  }
+                });
+              }
+              return json({error:"Gemini TTS returned no audio data."},502,origin);
+            }
+            const geminiError = await fallback.text().catch(() => "");
+            return json({
+              error: "Groq TTS returned HTTP " + speech.status + "; Gemini backup returned HTTP " + fallback.status,
+              detail: geminiError.slice(0, 500) || providerError.slice(0, 500) || "No provider detail was returned."
+            }, 502, origin);
+          }
           return json({
             error: "Groq TTS returned HTTP " + speech.status,
-            detail: providerError.slice(0, 500) || "No provider error detail was returned."
+            detail: providerError.slice(0, 500) || "Add GEMINI_API_KEY to enable the backup voice."
           }, 502, origin);
         }
         return new Response(speech.body,{headers:{"Content-Type":"audio/wav","Access-Control-Allow-Origin":origin,"Access-Control-Allow-Methods":"POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type","Cache-Control":"no-store","Vary":"Origin"}});
