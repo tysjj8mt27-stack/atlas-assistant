@@ -219,6 +219,7 @@ footer {
     <button class="secondary" onclick="speakLast()">
       🔊 Speak last reply
     </button>
+    <button class="secondary" type="button" onclick="testAtlasVoice()">🎧 Test voice</button>
     <label class="secondary" style="padding:10px"><input type="checkbox" id="autoSpeak" checked> Speak replies automatically</label>
     <button class="secondary" onclick="clearChat()">
       Clear conversation
@@ -419,6 +420,7 @@ function handlePhoneCommand(text) {
 let sending = false;
 
 async function sendMessage() {
+  unlockAtlasAudio();
   const text = input.value.trim();
   if (!text || sending) return;
   const phoneReply = handlePhoneCommand(text);
@@ -512,6 +514,25 @@ function speakBrowser(text, resumeCall = false) {
   speechSynthesis.speak(utterance);
 }
 
+let atlasAudioContext = null;
+function unlockAtlasAudio() {
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return Promise.resolve(null);
+  try {
+    if (!atlasAudioContext || atlasAudioContext.state === "closed") atlasAudioContext = new AudioContextClass();
+    if (atlasAudioContext.state === "suspended") return atlasAudioContext.resume().then(() => atlasAudioContext);
+    return Promise.resolve(atlasAudioContext);
+  } catch (error) {
+    return Promise.resolve(null);
+  }
+}
+
+function testAtlasVoice() {
+  unlockAtlasAudio();
+  const testText = "Hello, Sir. It's Atlas. I'm here and ready to help.";
+  speakText(testText, false);
+}
+
 async function speakText(text, resumeCall = false) {
   stopNeural();
   speechSynthesis.cancel();
@@ -527,13 +548,29 @@ async function speakText(text, resumeCall = false) {
       if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) { const detail = await response.json().catch(() => ({})); throw Error(detail.error || "Voice service HTTP " + response.status); }
       const blob = await response.blob();
       if (generation !== speechGeneration) return;
-      const url = URL.createObjectURL(blob);
-      try {
-        const audio = new Audio(url);
-        neuralAudio = audio;
+      const audioContext = await unlockAtlasAudio();
+      if (audioContext) {
+        const audioBytes = await blob.arrayBuffer();
+        const decodedAudio = await audioContext.decodeAudioData(audioBytes.slice(0));
+        if (generation !== speechGeneration) return;
+        const source = audioContext.createBufferSource();
+        source.buffer = decodedAudio;
+        source.connect(audioContext.destination);
+        neuralAudio = source;
         status.textContent = "● ATLAS IS SPEAKING — HANNAH";
-        await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=reject;audio.onpause=resolve;audio.play().catch(reject);});
-      } finally { URL.revokeObjectURL(url); }
+        await new Promise((resolve, reject) => {
+          source.onended = resolve;
+          try { source.start(0); } catch (error) { reject(error); }
+        });
+      } else {
+        const url = URL.createObjectURL(blob);
+        try {
+          const audio = new Audio(url);
+          neuralAudio = audio;
+          status.textContent = "● ATLAS IS SPEAKING — HANNAH";
+          await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=reject;audio.onpause=resolve;audio.play().catch(reject);});
+        } finally { URL.revokeObjectURL(url); }
+      }
     }
     if (generation !== speechGeneration) return;
     neuralAudio = null;
@@ -554,6 +591,7 @@ async function speakText(text, resumeCall = false) {
 }
 
 function speakLast() {
+  unlockAtlasAudio();
   const last = [...history].reverse().find(item => item.role === "atlas");
   if (!last) {
     alert("Atlas hasn't replied yet.");
@@ -565,7 +603,16 @@ function speakLast() {
 let calling = false;
 let neuralAudio = null;
 let speechGeneration = 0;
-function stopNeural(){ speechGeneration++; if(neuralAudio){ neuralAudio.pause(); neuralAudio = null; } }
+function stopNeural(){
+  speechGeneration++;
+  if (neuralAudio) {
+    try {
+      if (typeof neuralAudio.pause === "function") neuralAudio.pause();
+      else if (typeof neuralAudio.stop === "function") neuralAudio.stop();
+    } catch (error) {}
+    neuralAudio = null;
+  }
+}
 let recognition = null;
 function endCall() {
   stopNeural();
@@ -578,6 +625,7 @@ function endCall() {
 }
 function toggleCall() {
   if (calling) return endCall();
+  unlockAtlasAudio();
   if (sending || (mediaRecorder && mediaRecorder.state === "recording")) return;
   if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return alert("Live listening is unavailable here. Try Safari or use the microphone button.");
   calling = true;
@@ -614,6 +662,7 @@ let mediaRecorder = null;
 let audioChunks = [];
 
 async function toggleRecording() {
+  unlockAtlasAudio();
   const button = document.getElementById("micButton");
 
   if (mediaRecorder && mediaRecorder.state === "recording") {
