@@ -310,6 +310,7 @@ body:not(.authenticated) footer { visibility: hidden; }
       <label>Saved memories</label>
       <ul id="atlasMemoryList" class="task-list"></ul>
       <div class="tool-note">Memories are stored only in this browser on this device. They are not a secure cloud backup.</div>
+      <button type="button" class="secondary" onclick="exportAtlasBackup()">Download Atlas data backup</button>
     </div>
     <div class="tool-card">
       <label for="atlasEmailDetails">Email assistant — draft only</label>
@@ -832,6 +833,25 @@ async function analyzeAtlasImage() {
   };
   reader.onerror = () => alert("I couldn't read that image file, Sir.");
   reader.readAsDataURL(file);
+}
+
+function exportAtlasBackup() {
+  const backup = {
+    format: "atlas-local-backup-v1",
+    exportedAt: new Date().toISOString(),
+    conversation: JSON.parse(localStorage.getItem("atlasHistory") || "[]"),
+    memories: readMemories(),
+    tasks: getAtlasTasks()
+  };
+  const blob = new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "atlas-backup-" + new Date().toISOString().slice(0,10) + ".json";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
 }
 
 function draftAtlasEmail() {
