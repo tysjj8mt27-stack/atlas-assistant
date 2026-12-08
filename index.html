@@ -578,7 +578,16 @@ async function speakText(text, resumeCall = false) {
     status.textContent = "● ONLINE — AI CONNECTED";
     if (resumeCall && calling) setTimeout(listenCall,350);
   } catch(e) {
-    if (generation === speechGeneration) { status.textContent = "● HANNAH UNAVAILABLE — " + (e.name === "NotAllowedError" ? "Safari blocked playback" : (e.message || "Audio playback failed")); if (resumeCall && calling) { endCall(); status.textContent = "● HANNAH UNAVAILABLE — TAP SPEAK LAST REPLY"; } }
+    if (generation === speechGeneration) {
+      status.textContent = "● USING IPHONE VOICE — NEURAL AUDIO UNAVAILABLE";
+      // Always fall back to iOS/Safari speech so Atlas is not left text-only.
+      if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
+        speakBrowser(clean, resumeCall);
+      } else {
+        status.textContent = "● VOICE PLAYBACK UNAVAILABLE — CHECK SAFARI AUDIO PERMISSIONS";
+        if (resumeCall && calling) endCall();
+      }
+    }
   }
 }
 
