@@ -172,7 +172,7 @@ footer {
       Clear conversation
     </button>
     <label class="secondary" style="padding:8px 10px;border-radius:10px;">
-      Atlas voice
+      Backup iPhone voice
       <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
     </label>
   </div>
@@ -298,7 +298,7 @@ function loadVoices() {
   }
 }
 
-function speakText(text, resumeCall = false) {
+function speakBrowser(text, resumeCall = false) {
   if (!("speechSynthesis" in window)) return alert("Speech is unavailable in this browser.");
   const status = document.getElementById("status");
   speechSynthesis.cancel();
@@ -313,6 +313,38 @@ function speakText(text, resumeCall = false) {
   speechSynthesis.speak(utterance);
 }
 
+async function speakText(text, resumeCall = false) {
+  stopNeural();
+  speechSynthesis.cancel();
+  const generation = speechGeneration;
+  const status = document.getElementById("status");
+  const clean = text.replace(/\*\*/g,"").replace(/\s+/g," ").trim();
+  const chunks = clean.match(/.{1,200}(?:\s|$)|\S{1,200}/g) || [];
+  try {
+    status.textContent = "● PREPARING AI VOICE";
+    for (const chunk of chunks) {
+      if (generation !== speechGeneration) return;
+      const response = await fetch(ATLAS_API_URL+"?action=neural-speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk.trim().slice(0,200)})});
+      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) throw Error("Voice unavailable");
+      const blob = await response.blob();
+      if (generation !== speechGeneration) return;
+      const url = URL.createObjectURL(blob);
+      try {
+        const audio = new Audio(url);
+        neuralAudio = audio;
+        status.textContent = "● ATLAS IS SPEAKING — HANNAH";
+        await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=reject;audio.onpause=resolve;audio.play().catch(reject);});
+      } finally { URL.revokeObjectURL(url); }
+    }
+    if (generation !== speechGeneration) return;
+    neuralAudio = null;
+    status.textContent = "● ONLINE — AI CONNECTED";
+    if (resumeCall && calling) setTimeout(listenCall,350);
+  } catch(e) {
+    if (generation === speechGeneration) speakBrowser(text,resumeCall);
+  }
+}
+
 function speakLast() {
   const last = [...history].reverse().find(item => item.role === "atlas");
   if (!last) {
@@ -323,8 +355,12 @@ function speakLast() {
 }
 
 let calling = false;
+let neuralAudio = null;
+let speechGeneration = 0;
+function stopNeural(){ speechGeneration++; if(neuralAudio){ neuralAudio.pause(); neuralAudio = null; } }
 let recognition = null;
 function endCall() {
+  stopNeural();
   calling = false;
   if (recognition) { recognition.abort(); recognition = null; }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
