@@ -244,15 +244,12 @@ footer {
     <button class="secondary" onclick="speakLast()">
       🔊 Speak last reply
     </button>
-    <button class="secondary" type="button" onclick="testAtlasVoice()">🎧 Test voice</button>
+    <button class="secondary" type="button" onclick="testAtlasVoice()">🔊 Test iPhone voice</button>
     <label class="secondary" style="padding:10px"><input type="checkbox" id="autoSpeak" checked> Speak replies automatically</label>
     <button class="secondary" onclick="clearChat()">
       Clear conversation
     </button>
-    <label class="secondary" style="padding:8px 10px;border-radius:10px;">
-      Backup iPhone voice
-      <select id="voiceSelect" aria-label="Choose Atlas voice"></select>
-    </label>
+    <span class="secondary" style="padding:10px">iPhone system voice</span>
   </div>
 
 
@@ -274,6 +271,24 @@ footer {
       </div>
       <ul id="atlasTaskList" class="task-list"></ul>
       <div class="tool-note">Tasks are stored in this browser on this device. They do not create iPhone notifications.</div>
+    </div>
+    </div>
+    <div class="tool-card">
+      <label>Saved memories</label>
+      <ul id="atlasMemoryList" class="task-list"></ul>
+      <div class="tool-note">Memories are stored only in this browser on this device. They are not a secure cloud backup.</div>
+    </div>
+    <div class="tool-card">
+      <label for="atlasEmailDetails">Email assistant — draft only</label>
+      <textarea id="atlasEmailDetails" rows="3" placeholder="Who is it for, and what should the email say?"></textarea>
+      <button type="button" onclick="draftAtlasEmail()">Draft email with Atlas</button>
+      <div class="tool-note">Atlas can prepare text for you to review and copy. It is not connected to an email account and cannot send messages.</div>
+    </div>
+    <div class="tool-card">
+      <label for="atlasCalendarDetails">Calendar assistant — plan only</label>
+      <textarea id="atlasCalendarDetails" rows="3" placeholder="What event, date, time and location should I plan?"></textarea>
+      <button type="button" onclick="planAtlasCalendar()">Plan event with Atlas</button>
+      <div class="tool-note">Atlas can organize event details and create a calendar-ready summary. It is not connected to a calendar and cannot create events or notifications.</div>
     </div>
   </section>
 
@@ -299,7 +314,45 @@ const input = document.getElementById("userInput");
 
 let history = [];
 const memoryKey = "atlasMemoriesV1";
-function readMemories(){const a=JSON.parse(localStorage.getItem(memoryKey)||"[]");return Array.isArray(a)?a.filter(x=>typeof x==="string").slice(0,30):[];}
+function readMemories(){
+  try {
+    const a=JSON.parse(localStorage.getItem(memoryKey)||"[]");
+    return Array.isArray(a)?a.filter(x=>typeof x==="string").slice(0,100):[];
+  } catch(e) { return []; }
+}
+function saveMemories(items) {
+  localStorage.setItem(memoryKey, JSON.stringify(items.slice(0,100)));
+}
+function renderAtlasMemories() {
+  const list=document.getElementById("atlasMemoryList");
+  if(!list)return;
+  list.innerHTML="";
+  const items=readMemories();
+  if(!items.length){
+    const empty=document.createElement("li");
+    empty.className="tool-note";
+    empty.textContent="No saved memories yet. Tell Atlas: Remember that ...";
+    list.appendChild(empty);
+    return;
+  }
+  items.forEach((memory,index)=>{
+    const row=document.createElement("li");
+    row.className="task-row";
+    const content=document.createElement("span");
+    content.textContent=memory;
+    const remove=document.createElement("button");
+    remove.type="button";
+    remove.textContent="Delete";
+    remove.onclick=()=>{
+      const current=readMemories();
+      current.splice(index,1);
+      saveMemories(current);
+      renderAtlasMemories();
+    };
+    row.append(content,remove);
+    list.appendChild(row);
+  });
+}
 function memoryCommand(text){
  const c=text.replace(/^atlas[, ]+\s*/i,"").trim();
  const save=c.match(/^remember(?: this)?(?: that)?[: ,]+(.+)$/i), del=c.match(/^forget[: ,]+(.+)$/i), show=/^(what do you remember(?: about me)?|show (?:my |your )?memories|list memories)[?.!]*$/i.test(c);
@@ -307,13 +360,13 @@ function memoryCommand(text){
  try{
  let a=readMemories();
  if(show)return a.length?"Sir, I remember: "+a.join("; "):"I have no saved memories yet, Sir.";
- if(save){const f=save[1].trim();if(f.length>250||a.length>=30)return "Sir, use a shorter memory or remove an existing one first.";if(!a.includes(f))a.push(f);localStorage.setItem(memoryKey,JSON.stringify(a));return "I'll remember that, Sir.";}
+ if(save){const f=save[1].trim();if(f.length>250||a.length>=100)return "Sir, use a shorter memory or delete an existing one first.";if(!a.includes(f))a.push(f);saveMemories(a);renderAtlasMemories();return "I'll remember that, Sir.";}
  const t=del[1].trim().replace(/[.!]$/,"").toLowerCase();
  const all=t==="all memories"||t==="everything";
  const b=all?[]:a.filter(x=>!x.toLowerCase().includes(t));
  if(!all&&b.length===a.length)return "I couldn't find that memory, Sir.";
  if(!confirm("Delete matching memories and clear conversation history to prevent reuse?"))return "Nothing deleted, Sir.";
- localStorage.setItem(memoryKey,JSON.stringify(b));localStorage.removeItem("atlasHistory");history=[];messages.innerHTML="";
+ saveMemories(b);renderAtlasMemories();localStorage.removeItem("atlasHistory");history=[];messages.innerHTML="";
  return "I've removed the selected memories and cleared conversation history, Sir.";
  }catch(e){return "Sir, memory storage is unavailable.";}
 }
@@ -393,27 +446,8 @@ input.addEventListener("keydown", function(e) {
 });
 
 function loadVoices() {
-  if (!("speechSynthesis" in window)) return;
-  const select = document.getElementById("voiceSelect");
-  const voices = window.speechSynthesis.getVoices();
-  const previous = select.value;
-  select.innerHTML = "";
-
-  const englishVoices = voices.filter(voice =>
-    /^en(-|_)/i.test(voice.lang)
-  );
-  const choices = englishVoices.length ? englishVoices : voices;
-
-  choices.forEach(voice => {
-    const option = document.createElement("option");
-    option.value = voice.name;
-    option.textContent = voice.name + " (" + voice.lang + ")";
-    select.appendChild(option);
-  });
-
-  const preferred = choices.find(v => /ava|samantha|serena|kate|moira|tessa|matilda/i.test(v.name) && /premium|enhanced/i.test(v.name)) || choices.find(v => /ava|samantha|serena|kate|moira|tessa|matilda/i.test(v.name)) || choices.find(v => /allison/i.test(v.name)) || choices[0];
-  if (previous && choices.some(v => v.name === previous)) select.value = previous;
-  else if (preferred) select.value = preferred.name;
+  // Safari manages the selected system voice; Atlas deliberately does not override it.
+  if ("speechSynthesis" in window) speechSynthesis.getVoices();
 }
 
 function speakBrowser(text, resumeCall = false) {
@@ -421,8 +455,8 @@ function speakBrowser(text, resumeCall = false) {
   const status = document.getElementById("status");
   speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " "));
-  const voice = speechSynthesis.getVoices().find(v => v.name === document.getElementById("voiceSelect").value);
-  if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+  // Leave voice unset so Safari uses the iPhone's current system-default voice.
+  utterance.lang = "en-AU";
   utterance.rate = 0.92;
   utterance.pitch = 1.0;
   utterance.volume = 1.0;
@@ -446,73 +480,13 @@ function unlockAtlasAudio() {
 }
 
 function testAtlasVoice() {
-  unlockAtlasAudio();
   const testText = "Hello, Sir. It's Atlas. I'm here and ready to help.";
-  speakText(testText, false);
+  speakBrowser(testText, false);
 }
 
-async function speakText(text, resumeCall = false) {
+function speakText(text, resumeCall = false) {
   stopNeural();
-  speechSynthesis.cancel();
-  const generation = speechGeneration;
-  const status = document.getElementById("status");
-  const clean = text.replace(/\*\*/g,"").replace(/\s+/g," ").trim();
-  const chunks = clean.match(/.{1,200}(?:\s|$)|\S{1,200}/g) || [];
-  try {
-    status.textContent = "● PREPARING AI VOICE";
-    for (const chunk of chunks) {
-      if (generation !== speechGeneration) return;
-      const response = await fetch(ATLAS_API_URL+"?action=neural-speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:chunk.trim().slice(0,200)})});
-      if (!response.ok || !response.headers.get("Content-Type")?.includes("audio/")) {
-        const detail = await response.json().catch(() => ({}));
-        const reason = [detail.error, detail.detail].filter(Boolean).join(": ");
-        throw Error(reason || "Voice service HTTP " + response.status);
-      }
-      const blob = await response.blob();
-      if (generation !== speechGeneration) return;
-      const audioContext = await unlockAtlasAudio();
-      if (audioContext) {
-        const audioBytes = await blob.arrayBuffer();
-        const decodedAudio = await audioContext.decodeAudioData(audioBytes.slice(0));
-        if (generation !== speechGeneration) return;
-        const source = audioContext.createBufferSource();
-        source.buffer = decodedAudio;
-        source.connect(audioContext.destination);
-        neuralAudio = source;
-        status.textContent = "● ATLAS IS SPEAKING — HANNAH";
-        await new Promise((resolve, reject) => {
-          source.onended = resolve;
-          try { source.start(0); } catch (error) { reject(error); }
-        });
-      } else {
-        const url = URL.createObjectURL(blob);
-        try {
-          const audio = new Audio(url);
-          neuralAudio = audio;
-          status.textContent = "● ATLAS IS SPEAKING — HANNAH";
-          await new Promise((resolve,reject)=>{audio.onended=resolve;audio.onerror=reject;audio.onpause=resolve;audio.play().catch(reject);});
-        } finally { URL.revokeObjectURL(url); }
-      }
-    }
-    if (generation !== speechGeneration) return;
-    neuralAudio = null;
-    status.textContent = "● ONLINE — AI CONNECTED";
-    if (resumeCall && calling) setTimeout(listenCall,350);
-  } catch(e) {
-    if (generation === speechGeneration) {
-      const voiceError = e.message || "Neural audio unavailable";
-      status.textContent = "● HANNAH ERROR — " + voiceError;
-      // Show the actual provider/playback failure before using the iPhone fallback.
-      alert("Atlas Hannah voice error:\n" + voiceError);
-      // Always fall back to iOS/Safari speech so Atlas is not left text-only.
-      if ("speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined") {
-        speakBrowser(clean, resumeCall);
-      } else {
-        status.textContent = "● VOICE PLAYBACK UNAVAILABLE — CHECK SAFARI AUDIO PERMISSIONS";
-        if (resumeCall && calling) endCall();
-      }
-    }
-  }
+  speakBrowser(text, resumeCall);
 }
 
 function speakLast() {
@@ -692,6 +666,7 @@ function renderAtlasTasks() {
       current[index].done = !current[index].done;
       saveAtlasTasks(current);
       renderAtlasTasks();
+renderAtlasMemories();
     };
     const remove = document.createElement("button");
     remove.type = "button";
@@ -749,6 +724,19 @@ async function analyzeAtlasImage() {
   };
   reader.onerror = () => alert("I couldn't read that image file, Sir.");
   reader.readAsDataURL(file);
+}
+
+function draftAtlasEmail() {
+  const details=document.getElementById("atlasEmailDetails").value.trim();
+  if(!details)return alert("Add a few details for the email first, Sir.");
+  input.value="Please draft an email based on these details. Give me a subject line and a polished message. Do not send it. Details: "+details;
+  sendMessage();
+}
+function planAtlasCalendar() {
+  const details=document.getElementById("atlasCalendarDetails").value.trim();
+  if(!details)return alert("Add the event details first, Sir.");
+  input.value="Help me plan this calendar event. Organize the title, date, start and end time, location, notes, and any missing details. Do not claim to add it to a calendar. Details: "+details;
+  sendMessage();
 }
 
 function clearChat() {
