@@ -863,7 +863,7 @@ function icsEscape(value) {
 function icsDate(value) {
   const date=new Date(value);
   if(Number.isNaN(date.getTime())) throw new Error("Please enter a valid start and end date.");
-  return date.toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z");
+  return date.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z");
 }
 function downloadAtlasCalendarEvent() {
   const title=document.getElementById("calendarTitle").value.trim();
@@ -874,7 +874,7 @@ function downloadAtlasCalendarEvent() {
     const startDate=icsDate(start), endDate=icsDate(end);
     if(new Date(end).getTime()<=new Date(start).getTime())return alert("The end time must be after the start time.");
     const uid=crypto.randomUUID?crypto.randomUUID():String(Date.now())+"@atlas-assistant";
-    const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Atlas Assistant//EN","BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\\.\\d{3}Z$/,"Z"),"DTSTART:"+startDate,"DTEND:"+endDate,"SUMMARY:"+icsEscape(title),"LOCATION:"+icsEscape(document.getElementById("calendarLocation").value),"DESCRIPTION:"+icsEscape(document.getElementById("calendarNotes").value),"END:VEVENT","END:VCALENDAR"];
+    const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Atlas Assistant//EN","BEGIN:VEVENT","UID:"+uid,"DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d{3}Z$/,"Z"),"DTSTART:"+startDate,"DTEND:"+endDate,"SUMMARY:"+icsEscape(title),"LOCATION:"+icsEscape(document.getElementById("calendarLocation").value),"DESCRIPTION:"+icsEscape(document.getElementById("calendarNotes").value),"END:VEVENT","END:VCALENDAR"];
     const blob=new Blob([lines.join("\r\n")],{type:"text/calendar;charset=utf-8"});
     const url=URL.createObjectURL(blob);
     const link=document.createElement("a");
