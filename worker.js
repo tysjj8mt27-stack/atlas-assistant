@@ -39,6 +39,17 @@ export default {
     try {
       const url = new URL(request.url);
 
+      if (url.searchParams.get("action") === "neural-speak") {
+        const body = await request.json();
+        if (!env.GROQ_API_KEY || typeof body.text !== "string" || !body.text.trim() || body.text.length > 200) return json({error:"Speech unavailable or invalid text"},400,origin);
+        const speech = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+          method:"POST", headers:{"Authorization":"Bearer "+env.GROQ_API_KEY,"Content-Type":"application/json"},
+          body:JSON.stringify({model:"canopylabs/orpheus-v1-english",voice:"hannah",input:body.text,response_format:"wav"})
+        });
+        if (!speech.ok) return json({error:"Neural voice unavailable"},502,origin);
+        return new Response(speech.body,{headers:{"Content-Type":"audio/wav","Access-Control-Allow-Origin":origin,"Cache-Control":"no-store","Vary":"Origin"}});
+      }
+
       if (url.searchParams.get("action") === "speak") {
         if (!env.ELEVENLABS_API_KEY || !env.ELEVENLABS_VOICE_ID) {
           return json({ error: "ElevenLabs voice settings are missing." }, 500, origin);
