@@ -189,6 +189,31 @@ button:active { opacity: .7; }
 .action-form textarea { resize: vertical; }
 .action-form button { justify-self: start; }
 
+.atlas-tools {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0 14px;
+}
+.tool-title { color:#9fdcf5; font-size:13px; font-weight:700; }
+.tool-card {
+  display:grid; gap:9px; padding:13px;
+  border:1px solid #28506e; border-radius:14px; background:#10253b;
+}
+.tool-card label { color:#c6e8f7; font-size:12px; font-weight:600; }
+.tool-card input[type="text"], .tool-card input[type="file"] {
+  width:100%; min-width:0; padding:11px; border-radius:10px;
+  border:1px solid #28506e; background:#071a2c; color:#fff; font:inherit; font-size:14px;
+}
+.tool-card button { justify-self:start; }
+.tool-note { color:#91aabe; font-size:11px; line-height:1.4; }
+.task-entry { display:flex; gap:8px; }
+.task-entry input { flex:1; min-width:0; }
+.task-list { list-style:none; margin:0; padding:0; display:grid; gap:7px; }
+.task-row { display:flex; align-items:center; gap:8px; padding:8px; border-radius:9px; background:#071a2c; }
+.task-row span { flex:1; overflow-wrap:anywhere; font-size:13px; }
+.task-row.done span { text-decoration:line-through; opacity:.6; }
+.task-row button { padding:6px 9px; font-size:12px; background:#18344f; }
+
 #micButton.recording {
   background: #b83248;
 }
@@ -231,6 +256,26 @@ footer {
   </div>
 
 
+
+  <section class="atlas-tools" aria-label="Atlas personal tools">
+    <div class="tool-title">Personal workspace</div>
+    <div class="tool-card">
+      <label for="atlasImage">Ask Atlas about a photo</label>
+      <input id="atlasImage" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+      <input id="atlasImagePrompt" type="text" value="Please describe this image and answer what you can see." aria-label="Question about the image">
+      <button type="button" onclick="analyzeAtlasImage()">Analyze image</button>
+      <div class="tool-note">Images are sent to Groq for analysis when you press Analyze. Don't upload sensitive images.</div>
+    </div>
+    <div class="tool-card">
+      <label for="atlasTaskText">My tasks and reminders</label>
+      <div class="task-entry">
+        <input id="atlasTaskText" type="text" placeholder="Add a task or reminder">
+        <button type="button" onclick="addAtlasTask()">Add</button>
+      </div>
+      <ul id="atlasTaskList" class="task-list"></ul>
+      <div class="tool-note">Tasks are stored in this browser on this device. They do not create iPhone notifications.</div>
+    </div>
+  </section>
 
   <div class="input-area">
     <input
@@ -300,139 +345,12 @@ function welcome() {
 }
 
 const ATLAS_API_URL = "https://weathered-paper-56b2.yv8wm98hb6.workers.dev";
-function openPhoneApp(app) {
-  const destinations = {
-    messages: "sms:",
-    mail: "mailto:",
-    maps: "https://maps.apple.com/",
-    phone: "tel:"
-  };
-  const destination = destinations[app];
-  if (!destination) return;
-  document.getElementById("status").textContent = "● OPENING " + app.toUpperCase();
-  window.location.href = destination;
-}
-
-function openReminders() {
-  document.getElementById("status").textContent = "● OPENING REMINDERS";
-  window.location.href = "reminders://";
-}
-
-function startVoiceHelp() {
-  const help = "You can say: Atlas, open Maps; Atlas, open Messages; text 0412345678 saying Hello; call 0412345678; email name@example.com subject Hello saying Your message; or remind me to buy milk. I'll prepare the action, and you approve it in the iPhone app.";
-  addMessage(help, "atlas");
-  if (calling || document.getElementById("autoSpeak").checked) speakText(help, calling);
-}
-
-function prepareText() {
-  const recipient = document.getElementById("smsTo").value.trim();
-  const body = document.getElementById("smsBody").value.trim();
-  if (!recipient || !body) return alert("Enter a phone number and message first.");
-  const url = "sms:" + encodeURIComponent(recipient) + "&body=" + encodeURIComponent(body);
-  document.getElementById("status").textContent = "● OPENING MESSAGE DRAFT";
-  window.location.href = url;
-}
-
-function prepareCall() {
-  const number = document.getElementById("callTo").value.trim();
-  if (!number) return alert("Enter a phone number first.");
-  document.getElementById("status").textContent = "● OPENING PHONE DIALER";
-  window.location.href = "tel:" + encodeURIComponent(number);
-}
-
-function prepareEmail() {
-  const address = document.getElementById("emailTo").value.trim();
-  if (!address) return alert("Enter an email address first.");
-  const subject = document.getElementById("emailSubject").value.trim();
-  const body = document.getElementById("emailBody").value.trim();
-  const query = new URLSearchParams();
-  if (subject) query.set("subject", subject);
-  if (body) query.set("body", body);
-  document.getElementById("status").textContent = "● OPENING EMAIL DRAFT";
-  window.location.href = "mailto:" + encodeURIComponent(address) + (query.toString() ? "?" + query.toString() : "");
-}
-
-function prepareReminder() {
-  const task = document.getElementById("reminderText").value.trim();
-  if (!task) return alert("Enter what you want to remember first.");
-  addMessage("Reminder to add: " + task + ". I'm opening Reminders so you can save it, Sir.", "atlas");
-  if (calling || document.getElementById("autoSpeak").checked) speakText("I've prepared your reminder: " + task + ". Please add and save it in Reminders, Sir.", calling);
-  window.location.href = "reminders://";
-}
-
-function handlePhoneCommand(text) {
-  const command = text.trim().replace(/^atlas[, ]*/i, "").trim();
-  let match;
-  if (/^(open|launch) (messages|text messages)$/i.test(command)) {
-    openPhoneApp("messages");
-    return "Opening Messages on your iPhone, Sir.";
-  }
-  if (/^(open|launch) (mail|email)$/i.test(command)) {
-    openPhoneApp("mail");
-    return "Opening Mail on your iPhone, Sir.";
-  }
-  if (/^(open|launch) (maps|apple maps)$/i.test(command)) {
-    openPhoneApp("maps");
-    return "Opening Maps on your iPhone, Sir.";
-  }
-  if (/^(open|launch) (phone|dialer)$/i.test(command)) {
-    openPhoneApp("phone");
-    return "Opening Phone on your iPhone, Sir.";
-  }
-  if (/^(open|launch) reminders$/i.test(command)) {
-    openReminders();
-    return "Opening Reminders. You can add and save your reminder there, Sir.";
-  }
-  match = command.match(/^(?:text|message) (.+?) (?:saying|that says) (.+)$/i);
-  if (match) {
-    document.getElementById("smsTo").value = match[1].trim();
-    document.getElementById("smsBody").value = match[2].trim();
-    const reply = "I've prepared a message to " + match[1].trim() + ". I'll open Messages so you can review it and tap Send, Sir.";
-    window.location.href = "sms:" + encodeURIComponent(match[1].trim()) + "&body=" + encodeURIComponent(match[2].trim());
-    return reply;
-  }
-  match = command.match(/^call (.+)$/i);
-  if (match) {
-    const target = match[1].trim();
-    if (/^[+\d\s().-]+$/.test(target)) {
-      window.location.href = "tel:" + encodeURIComponent(target);
-      return "I've opened the dialer for " + target + ". Please confirm the call on your iPhone, Sir.";
-    }
-    openPhoneApp("phone");
-    return "I've opened Phone. Please find " + target + " in your contacts and confirm the call yourself, Sir.";
-  }
-  match = command.match(/^email (\S+@\S+\.\S+) subject (.+?) (?:saying|message) (.+)$/i);
-  if (match) {
-    const query = new URLSearchParams({subject:match[2].trim(),body:match[3].trim()});
-    window.location.href = "mailto:" + encodeURIComponent(match[1].trim()) + "?" + query.toString();
-    return "I've prepared an email to " + match[1].trim() + ". Please review it and tap Send, Sir.";
-  }
-  match = command.match(/^remind me to (.+)$/i);
-  if (match) {
-    document.getElementById("reminderText").value = match[1].trim();
-    const reply = "I'll help you add this reminder: " + match[1].trim() + ". Reminders is opening; please save it there, Sir.";
-    window.location.href = "reminders://";
-    return reply;
-  }
-  return null;
-}
-
 let sending = false;
 
 async function sendMessage() {
   unlockAtlasAudio();
   const text = input.value.trim();
   if (!text || sending) return;
-  const phoneReply = handlePhoneCommand(text);
-  if (phoneReply !== null) {
-    input.value = "";
-    addMessage(text, "user");
-    addMessage(phoneReply, "atlas");
-    history.push({role:"user", content:text}, {role:"atlas", content:phoneReply});
-    history = history.slice(-100);
-    saveHistory();
-    return;
-  }
   const memoryReply=memoryCommand(text);
   if(memoryReply!==null){input.value="";addMessage(text,"user");addMessage(memoryReply,"atlas");if(calling||document.getElementById("autoSpeak").checked)speakText(memoryReply,calling);return;}
   addMessage(text, "user");
@@ -738,6 +656,101 @@ if ("speechSynthesis" in window) {
   window.speechSynthesis.onvoiceschanged = loadVoices;
 }
 
+const atlasTasksKey = "atlasTasksV1";
+function getAtlasTasks() {
+  try {
+    const tasks = JSON.parse(localStorage.getItem(atlasTasksKey) || "[]");
+    return Array.isArray(tasks) ? tasks.filter(t => t && typeof t.text === "string").slice(0,100) : [];
+  } catch (e) { return []; }
+}
+function saveAtlasTasks(tasks) {
+  localStorage.setItem(atlasTasksKey, JSON.stringify(tasks.slice(0,100)));
+}
+function renderAtlasTasks() {
+  const list = document.getElementById("atlasTaskList");
+  if (!list) return;
+  list.innerHTML = "";
+  const tasks = getAtlasTasks();
+  if (!tasks.length) {
+    const empty = document.createElement("li");
+    empty.className = "tool-note";
+    empty.textContent = "No tasks yet.";
+    list.appendChild(empty);
+    return;
+  }
+  tasks.forEach((task,index) => {
+    const item = document.createElement("li");
+    item.className = "task-row" + (task.done ? " done" : "");
+    const text = document.createElement("span");
+    text.textContent = task.text;
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.textContent = task.done ? "Undo" : "Done";
+    toggle.setAttribute("aria-label", (task.done ? "Reopen " : "Complete ") + task.text);
+    toggle.onclick = () => {
+      const current = getAtlasTasks();
+      current[index].done = !current[index].done;
+      saveAtlasTasks(current);
+      renderAtlasTasks();
+    };
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Delete";
+    remove.onclick = () => {
+      const current = getAtlasTasks();
+      current.splice(index,1);
+      saveAtlasTasks(current);
+      renderAtlasTasks();
+    };
+    item.append(text,toggle,remove);
+    list.appendChild(item);
+  });
+}
+function addAtlasTask() {
+  const field = document.getElementById("atlasTaskText");
+  const value = field.value.trim();
+  if (!value) return;
+  const tasks = getAtlasTasks();
+  if (tasks.length >= 100) return alert("Your task list is full. Delete a few completed tasks first.");
+  tasks.push({text:value,done:false,createdAt:new Date().toISOString()});
+  saveAtlasTasks(tasks);
+  field.value = "";
+  renderAtlasTasks();
+}
+document.getElementById("atlasTaskText").addEventListener("keydown", e => {
+  if (e.key === "Enter") addAtlasTask();
+});
+async function analyzeAtlasImage() {
+  const file = document.getElementById("atlasImage").files[0];
+  const prompt = document.getElementById("atlasImagePrompt").value.trim();
+  if (!file) return alert("Choose a photo first, Sir.");
+  if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return alert("Please choose a JPEG, PNG, WEBP or GIF image.");
+  if (file.size > 4 * 1024 * 1024) return alert("Please choose an image smaller than 4 MB.");
+  if (!prompt) return alert("Enter a question about the image.");
+  const reader = new FileReader();
+  reader.onload = async () => {
+    addMessage("Please analyze my photo: " + prompt,"user");
+    document.getElementById("status").textContent = "● ANALYZING IMAGE…";
+    try {
+      const response = await fetch(ATLAS_API_URL + "?action=vision", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({prompt,imageData:reader.result})
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || data.error || "Image analysis failed.");
+      addMessage(data.reply,"atlas");
+      if (document.getElementById("autoSpeak").checked || calling) speakText(data.reply,calling);
+      document.getElementById("status").textContent = "● IMAGE ANALYSIS COMPLETE";
+    } catch (error) {
+      addMessage("Sorry, Sir. I couldn't analyze that image: " + error.message,"atlas");
+      document.getElementById("status").textContent = "● IMAGE ANALYSIS ERROR";
+    }
+  };
+  reader.onerror = () => alert("I couldn't read that image file, Sir.");
+  reader.readAsDataURL(file);
+}
+
 function clearChat() {
   if (!confirm("Clear your conversation with Atlas?")) return;
 
@@ -771,6 +784,7 @@ try {
 }
 
 if (history.length === 0) welcome();
+renderAtlasTasks();
 </script>
 
 </body>
