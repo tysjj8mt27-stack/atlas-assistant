@@ -468,29 +468,33 @@ function loadVoices() {
   if ("speechSynthesis" in window) speechSynthesis.getVoices();
 }
 
-function speakBrowser(text, resumeCall = false) {
-  if (!("speechSynthesis" in window)) return alert("Speech is unavailable in this browser.");
-  const status = document.getElementById("status");
-  speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\s*\n+\s*/g, " "));
-  // Prefer an exposed Siri-named voice if iOS makes one available to Safari;
-  // otherwise leave voice unset so Safari uses the iPhone's system default.
-  const siriVoice = speechSynthesis.getVoices().find(v => /siri/i.test(v.name));
-  if (siriVoice) {
-    utterance.voice = siriVoice;
-    utterance.lang = siriVoice.lang || "en-AU";
-  } else {
-    utterance.lang = "en-AU";
-  }
-  utterance.rate = 0.92;
-  utterance.pitch = 1.0;
-  utterance.volume = 1.0;
-  utterance.onstart = () => status.textContent = "● ATLAS IS SPEAKING";
-  utterance.onend = () => { status.textContent = "● ONLINE — AI CONNECTED"; if (resumeCall && calling) resumeListening(350); };
-  utterance.onerror = () => { if (resumeCall && calling) endCall(); status.textContent = "● VOICE PLAYBACK FAILED — TAP SPEAK LAST REPLY"; };
-  speechSynthesis.speak(utterance);
+let atlasUtterance=null, atlasSpeechTimer=null, atlasSpeechId=0;
+function speakBrowser(text,resumeCall=false){
+ const status=document.getElementById("status");
+ if(!("speechSynthesis" in window)){status.textContent="● SPEECH UNAVAILABLE";return;}
+ const synth=window.speechSynthesis,id=++atlasSpeechId;
+ clearTimeout(atlasSpeechTimer);
+ synth.cancel();
+ const clean=String(text).replace(/\*\*/g,"").replace(/\s+/g," ").trim();
+ function attempt(fallback){
+ if(id!==atlasSpeechId)return;
+ const u=new SpeechSynthesisUtterance(clean);
+ atlasUtterance=u;
+ const voices=synth.getVoices();
+ const voice=voices.find(v=>/karen|samantha|sally|moira/i.test(v.name)&&/^en/i.test(v.lang))||voices.find(v=>v.lang==="en-AU");
+ if(!fallback&&voice){u.voice=voice;u.lang=voice.lang;}
+ else if(!fallback){u.lang="en-AU";}
+ u.rate=0.95;u.volume=1;
+ let settled=false;
+ function fail(){if(settled||id!==atlasSpeechId)return;settled=true;clearTimeout(atlasSpeechTimer);if(!fallback){synth.cancel();attempt(true);}else{if(resumeCall&&calling)endCall();status.textContent="● VOICE FAILED — TAP SPEAK LAST REPLY";}}
+ u.onstart=()=>{if(id!==atlasSpeechId)return;clearTimeout(atlasSpeechTimer);status.textContent="● ATLAS IS SPEAKING";};
+ u.onend=()=>{if(settled||id!==atlasSpeechId)return;settled=true;clearTimeout(atlasSpeechTimer);atlasUtterance=null;status.textContent="● ONLINE — AI CONNECTED";if(resumeCall&&calling)resumeListening(500);};
+ u.onerror=fail;
+ atlasSpeechTimer=setTimeout(fail,4500);
+ try{synth.resume();synth.speak(u);}catch(e){fail();}
+ }
+ attempt(false);
 }
-
 let atlasAudioContext = null;
 function unlockAtlasAudio() {
   const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -545,6 +549,7 @@ function resumeListening(delay = 500) {
   if (calling) callRetry = setTimeout(() => { callRetry = null; listenCall(); }, delay);
 }
 function endCall() {
+  ++atlasSpeechId; clearTimeout(atlasSpeechTimer);
   calling = false;
   clearTimeout(callRetry);
   callRetry = null;
@@ -566,8 +571,7 @@ function toggleCall() {
   callFailures = 0;
   document.getElementById("callButton").textContent = "End call";
   document.getElementById("micButton").disabled = true;
-  speechSynthesis.cancel();
-  listenCall();
+  speakBrowser("Hello, Sir. I am listening.", true);
 }
 function listenCall() {
   if (!calling || recognition || document.hidden) return;
