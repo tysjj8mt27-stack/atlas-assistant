@@ -486,8 +486,8 @@ function speakBrowser(text, resumeCall = false) {
   utterance.pitch = 1.0;
   utterance.volume = 1.0;
   utterance.onstart = () => status.textContent = "● ATLAS IS SPEAKING";
-  utterance.onend = () => { status.textContent = "● ONLINE — AI CONNECTED"; if (resumeCall && calling) setTimeout(listenCall, 350); };
-  utterance.onerror = () => { if (resumeCall && calling) endCall(); status.textContent = "● TAP SPEAK LAST REPLY TO TRY AGAIN"; };
+  utterance.onend = () => { status.textContent = "● ONLINE — AI CONNECTED"; if (resumeCall && calling) resumeListening(350); };
+  utterance.onerror = () => { if (resumeCall && calling) endCall(); status.textContent = "● VOICE PLAYBACK FAILED — TAP SPEAK LAST REPLY"; };
   speechSynthesis.speak(utterance);
 }
 
@@ -538,10 +538,20 @@ function stopNeural(){
   }
 }
 let recognition = null;
+let callRetry = null;
+let callFailures = 0;
+function resumeListening(delay = 500) {
+  clearTimeout(callRetry);
+  if (calling) callRetry = setTimeout(() => { callRetry = null; listenCall(); }, delay);
+}
 function endCall() {
-  stopNeural();
   calling = false;
-  if (recognition) { recognition.abort(); recognition = null; }
+  clearTimeout(callRetry);
+  callRetry = null;
+  stopNeural();
+  const old = recognition;
+  recognition = null;
+  if (old) { try { old.abort(); } catch(e) {} }
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   document.getElementById("callButton").textContent = "📞 Start voice call";
   document.getElementById("micButton").disabled = false;
@@ -551,15 +561,17 @@ function toggleCall() {
   if (calling) return endCall();
   unlockAtlasAudio();
   if (sending || (mediaRecorder && mediaRecorder.state === "recording")) return;
-  if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) return alert("Live listening is unavailable here. Try Safari or use the microphone button.");
+  if (!(window.SpeechRecognition || window.webkitSpeechRecognition) || !("speechSynthesis" in window)) return alert("Live voice is unavailable here. Try Safari or use the microphone button.");
   calling = true;
+  callFailures = 0;
   document.getElementById("callButton").textContent = "End call";
   document.getElementById("micButton").disabled = true;
   speechSynthesis.cancel();
   listenCall();
 }
 function listenCall() {
-  if (!calling || recognition) return;
+  if (!calling || recognition || document.hidden) return;
+  if (sending || speechSynthesis.speaking) { resumeListening(500); return; }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const session = new Recognition();
   recognition = session;
@@ -567,18 +579,42 @@ function listenCall() {
   session.continuous = false;
   session.interimResults = false;
   let words = "";
+  let failure = "";
   session.onresult = e => { words = e.results[e.resultIndex][0].transcript.trim(); };
-  session.onerror = e => { if (recognition !== session) return; recognition = null; endCall(); document.getElementById("status").textContent = "● LISTENING STOPPED — TAP START CALL TO RETRY"; };
+  session.onerror = e => {
+    if (recognition !== session) return;
+    failure = e.error || "unknown";
+    if (["not-allowed","service-not-allowed","audio-capture","language-not-supported"].includes(failure)) {
+      endCall();
+      document.getElementById("status").textContent = "● MICROPHONE OR SPEECH SERVICE UNAVAILABLE — CHECK SAFARI PERMISSIONS";
+    }
+  };
   session.onend = () => {
     if (recognition !== session) return;
     recognition = null;
     if (!calling) return;
-    if (!words) { endCall(); return; }
-    input.value = words;
-    sendMessage();
+    if (words && !failure) {
+      callFailures = 0;
+      input.value = words;
+      sendMessage();
+      return;
+    }
+    if (failure && failure !== "no-speech") {
+      if (++callFailures >= 3) {
+        endCall();
+        document.getElementById("status").textContent = "● LISTENING UNAVAILABLE — TAP START CALL TO RETRY";
+        return;
+      }
+    } else { callFailures = 0; }
+    document.getElementById("status").textContent = "● WAITING FOR SPEECH";
+    resumeListening(failure && failure !== "no-speech" ? 1200 : 600);
   };
   try { session.start(); document.getElementById("status").textContent = "● ATLAS IS LISTENING"; }
-  catch (e) { endCall(); }
+  catch (e) {
+    recognition = null;
+    if (++callFailures >= 3) { endCall(); document.getElementById("status").textContent = "● TAP START CALL TO RETRY"; }
+    else resumeListening(1000);
+  }
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden && calling) endCall(); });
 
